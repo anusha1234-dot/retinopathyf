@@ -21,6 +21,7 @@ from torchvision import models, transforms
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import hybrid_compare  # noqa: E402
 import hybrid_data  # noqa: E402
 import hybrid_evaluate  # noqa: E402
 import hybrid_train  # noqa: E402
@@ -199,6 +200,12 @@ def test_committed_splits_do_not_overlap():
     assert not (ids[0] & ids[1] or ids[0] & ids[2] or ids[1] & ids[2])
 
 
+def test_image_path_column_is_used_when_present():
+    df = pd.DataFrame({"id_code": ["x"], "diagnosis": [3], "image_path": [SAMPLES[3]]})
+    cnn, resnet, y = hybrid_data.load_views(df, "unused")
+    assert cnn.shape == resnet.shape == (1, 224, 224, 3) and y.tolist() == [3]
+
+
 # ---------- prediction ----------
 
 def test_tta_is_the_mean_of_four_views(model, views):
@@ -228,7 +235,24 @@ def test_checkpoint_round_trip(model, views, tmp_path):
     np.testing.assert_allclose(before["hybrid"], after["hybrid"], atol=1e-6)
 
 
+def test_bootstrap_detects_a_real_gap_and_not_a_fake_one():
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 5, 400)
+    patients = np.repeat(np.arange(100), 4)
+    noisy = np.where(rng.random(400) < 0.5, rng.integers(0, 5, 400), y)
+    assert hybrid_compare.bootstrap_difference(y, y, noisy, patients, n=200)["significant"]
+    same = hybrid_compare.bootstrap_difference(y, noisy, noisy, patients, n=200)
+    assert same["difference"] == 0 and not same["significant"]
+
+
 # ---------- whole pipeline ----------
+
+def test_single_branch_ablation_ignores_the_other_outputs():
+    y, w = torch.tensor([1]), torch.ones(5)
+    out = {k: torch.randn(1, 5, requires_grad=True) for k in ("hybrid", "cnn", "resnet")}
+    hybrid_train.hybrid_loss(out, y, w, focus="resnet").backward()
+    assert out["resnet"].grad is not None and out["hybrid"].grad is None and out["cnn"].grad is None
+
 
 @pytest.mark.parametrize("leaky", [False, True])
 def test_train_then_evaluate_end_to_end(tmp_path, leaky):

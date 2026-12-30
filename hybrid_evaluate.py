@@ -55,18 +55,29 @@ def evaluate_hybrid(model_path, csv_path, img_dir, save_dir, use_tta=False, tag=
     cnn_views, resnet_views, y_true = load_views(pd.read_csv(csv_path), img_dir)
     pred = predict_views(model, cnn_views, resnet_views, use_tta=use_tta)
 
+    # Raw probabilities, so significance tests and ensembles need no re-run
+    table = pd.read_csv(csv_path)[["id_code", "diagnosis"]]
+    for key in ("hybrid", "resnet", "cnn"):
+        for g in range(NUM_CLASSES):
+            table[f"{key}_p{g}"] = pred[key][:, g]
+    table.to_csv(os.path.join(save_dir, "hybrid_predictions.csv"), index=False)
+
     results = {}
     print(f"\n{'model':<14}{'accuracy':>10}{'balanced':>10}{'QWK':>9}{'macro F1':>10}")
     for key, name in (("hybrid", "hybrid"), ("resnet", "resnet_only"), ("cnn", "cnn_only")):
+        if info.get("focus", "hybrid") not in ("hybrid", key):
+            continue  # single-branch ablation: the other outputs were never trained
         metrics, cm = compute_metrics(y_true, pred[key])
         results[name] = {"model_path": model_path, "tta": use_tta, "leaky_init": leaky, **metrics}
         print(f"{name:<14}{metrics['test_accuracy']:>10.2%}{metrics['balanced_accuracy']:>10.2%}"
               f"{metrics['qwk']:>9.4f}{metrics['macro_f1']:>10.4f}")
-        if key == "hybrid":
+        if key == info.get("focus", "hybrid"):
             plot_confusion_matrix(cm, os.path.join(save_dir, "confusion_matrix_hybrid.png"))
-    results["hybrid"]["mean_resnet_gate_share"] = round(float(pred["resnet_share"].mean()), 4)
-    print("\nPer-grade sensitivity / specificity (hybrid):")
-    for grade, v in results["hybrid"]["per_grade"].items():
+    main = next(iter(results))
+    if main == "hybrid":
+        results[main]["mean_resnet_gate_share"] = round(float(pred["resnet_share"].mean()), 4)
+    print(f"\nPer-grade sensitivity / specificity ({main}):")
+    for grade, v in results[main]["per_grade"].items():
         print(f"  {grade:<20}{v['sensitivity']:>8.1%} /{v['specificity']:>7.1%}")
     if leaky:
         print("\n[!] NOT A VALID TEST SCORE: the ResNet was initialised from a checkpoint that had "

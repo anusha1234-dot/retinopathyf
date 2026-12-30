@@ -35,8 +35,10 @@ def focal_loss(logits, labels, class_weights, gamma=2.0, smoothing=0.05):
     return (per_image * class_weights[labels]).mean()
 
 
-def hybrid_loss(out, labels, class_weights, branch_weight=0.3):
+def hybrid_loss(out, labels, class_weights, branch_weight=0.3, focus="hybrid"):
     """Main loss on the fused output + a small loss on each branch."""
+    if focus != "hybrid":  # ablation: train one branch by itself
+        return focal_loss(out[focus], labels, class_weights)
     # WHY branch losses? Without them the stronger ResNet takes over and the CNN stops learning.
     loss = focal_loss(out["hybrid"], labels, class_weights)
     for branch in ("cnn", "resnet"):
@@ -44,24 +46,29 @@ def hybrid_loss(out, labels, class_weights, branch_weight=0.3):
     return loss
 
 
-def run_epoch(model, loader, class_weights, device, optimizer=None, scaler=None):
+def run_epoch(model, loader, class_weights, device, optimizer=None, scaler=None, focus="hybrid"):
     """One pass over the data. Trains if an optimizer is given. Returns (loss, accuracy, QWK)."""
     training = optimizer is not None
+    # Mixed precision: float16 on GPU, bfloat16 on CPUs that support it (about 2x faster)
+    dtype = torch.float16 if device == "cuda" else torch.bfloat16
+    amp = device == "cuda" or torch.backends.cpu.get_cpu_capability().startswith("AVX512")
     model.train(training)
     total_loss, preds, truth = 0.0, [], []
     for cnn_x, res_x, y in loader:
-        cnn_x, res_x, y = cnn_x.to(device), res_x.to(device), y.to(device)
+        cnn_x = cnn_x.to(device, memory_format=torch.channels_last)
+        res_x = res_x.to(device, memory_format=torch.channels_last)
+        y = y.to(device)
         with torch.set_grad_enabled(training):
-            with torch.autocast(device, dtype=torch.float16, enabled=device == "cuda"):
+            with torch.autocast(device, dtype=dtype, enabled=amp):
                 out = model(cnn_x, res_x)
-            loss = hybrid_loss(out, y, class_weights)
+            loss = hybrid_loss(out, y, class_weights, focus=focus)
         if training:
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
         total_loss += loss.item() * len(y)
-        preds.append(out["hybrid"].argmax(dim=1).cpu())
+        preds.append(out[focus].argmax(dim=1).cpu())
         truth.append(y.cpu())
     preds, truth = torch.cat(preds).numpy(), torch.cat(truth).numpy()
     qwk = cohen_kappa_score(truth, preds, weights="quadratic", labels=list(range(NUM_CLASSES)))
@@ -104,7 +111,7 @@ def train(args):
         model.resnet.load_colab_checkpoint(args.resnet_ckpt)
         print("[!] ResNet starts from a checkpoint trained on a different split: "
               "scores on our test set will be inflated.")
-    model.to(device)
+    model.to(device, memory_format=torch.channels_last)
 
     history, best_qwk = [], -np.inf
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
@@ -119,8 +126,8 @@ def train(args):
         scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
         stale = 0
         for epoch in range(1, epochs + 1):
-            tr = run_epoch(model, loaders["train"], class_weights, device, optimizer, scaler)
-            va = run_epoch(model, loaders["val"], class_weights, device)
+            tr = run_epoch(model, loaders["train"], class_weights, device, optimizer, scaler, args.focus)
+            va = run_epoch(model, loaders["val"], class_weights, device, focus=args.focus)
             scheduler.step(va[0])
             history.append({"stage": stage, "epoch": epoch, "loss": tr[0], "accuracy": tr[1],
                             "val_loss": va[0], "val_accuracy": va[1], "val_qwk": va[2]})
@@ -131,7 +138,7 @@ def train(args):
             if va[2] > best_qwk:
                 best_qwk, stale = va[2], 0
                 save_checkpoint(model, args.out, val_qwk=va[2], val_accuracy=va[1],
-                                leaky_init=bool(args.resnet_ckpt))
+                                leaky_init=bool(args.resnet_ckpt), focus=args.focus, seed=args.seed)
             else:
                 stale += 1
                 if stale >= args.patience:
@@ -152,6 +159,8 @@ def parse_args(argv=None):
     p.add_argument("--cnn_ckpt", default=os.path.join("saved_model", "versions", "cnn_v2.h5"))
     p.add_argument("--resnet_ckpt", help="Colab resnet50_dr_final.pth (inflates test score, see docstring)")
     p.add_argument("--imagenet_file", help="Local ImageNet ResNet-50 weights, instead of downloading them")
+    p.add_argument("--focus", choices=["hybrid", "resnet", "cnn"], default="hybrid",
+                   help="resnet/cnn: train that branch alone, for a fair ablation")
     p.add_argument("--resnet_init", choices=["imagenet", "random"], default="imagenet")
     p.add_argument("--out", default=os.path.join("saved_model", "hybrid.pt"))
     p.add_argument("--stage1_epochs", type=int, default=4)

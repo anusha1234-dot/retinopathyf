@@ -23,7 +23,10 @@ def make_views(img_rgb):
 
 def load_views(df, img_dir):
     """Load every image in a split. Fails loudly if any are missing (silent skips skew metrics)."""
-    paths = [os.path.join(img_dir, f"{code}.png") for code in df["id_code"]]
+    if "image_path" in df:  # e.g. splits written by prepare_deepdrid.py
+        paths = list(df["image_path"])
+    else:
+        paths = [os.path.join(img_dir, f"{code}.png") for code in df["id_code"]]
     missing = [p for p in paths if not os.path.exists(p)]
     if missing:
         raise FileNotFoundError(f"{len(missing)} of {len(paths)} images missing, e.g. {missing[0]}")
