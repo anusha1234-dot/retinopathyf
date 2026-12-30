@@ -1,0 +1,205 @@
+{
+  "members": [
+    "hybrid_1.pt",
+    "hybrid_2.pt",
+    "hybrid_3.pt"
+  ],
+  "dataset": "DeepDRiD, official evaluation set",
+  "settings": {
+    "temperature": 0.55,
+    "refer_probability": 0.33,
+    "min_confidence": 0.55
+  },
+  "validation": {
+    "n": 400,
+    "correct": [
+      266,
+      400
+    ],
+    "within_one_grade": [
+      366,
+      400
+    ],
+    "qwk": 0.8048,
+    "refer_sensitivity": [
+      162,
+      180
+    ],
+    "refer_specificity": [
+      186,
+      220
+    ],
+    "referable_told_no_signs": [
+      7,
+      180
+    ],
+    "per_grade": [
+      {
+        "sensitivity": [
+          134,
+          174
+        ],
+        "specificity": [
+          203,
+          226
+        ],
+        "ppv": [
+          134,
+          157
+        ]
+      },
+      {
+        "sensitivity": [
+          23,
+          46
+        ],
+        "specificity": [
+          318,
+          354
+        ],
+        "ppv": [
+          23,
+          59
+        ]
+      },
+      {
+        "sensitivity": [
+          44,
+          92
+        ],
+        "specificity": [
+          275,
+          308
+        ],
+        "ppv": [
+          44,
+          77
+        ]
+      },
+      {
+        "sensitivity": [
+          56,
+          68
+        ],
+        "specificity": [
+          299,
+          332
+        ],
+        "ppv": [
+          56,
+          89
+        ]
+      },
+      {
+        "sensitivity": [
+          9,
+          20
+        ],
+        "specificity": [
+          371,
+          380
+        ],
+        "ppv": [
+          9,
+          18
+        ]
+      }
+    ]
+  },
+  "test": {
+    "n": 400,
+    "correct": [
+      286,
+      400
+    ],
+    "within_one_grade": [
+      382,
+      400
+    ],
+    "qwk": 0.8429,
+    "refer_sensitivity": [
+      149,
+      164
+    ],
+    "refer_specificity": [
+      206,
+      236
+    ],
+    "referable_told_no_signs": [
+      7,
+      164
+    ],
+    "per_grade": [
+      {
+        "sensitivity": [
+          163,
+          200
+        ],
+        "specificity": [
+          177,
+          200
+        ],
+        "ppv": [
+          163,
+          186
+        ]
+      },
+      {
+        "sensitivity": [
+          11,
+          36
+        ],
+        "specificity": [
+          325,
+          364
+        ],
+        "ppv": [
+          11,
+          50
+        ]
+      },
+      {
+        "sensitivity": [
+          47,
+          72
+        ],
+        "specificity": [
+          306,
+          328
+        ],
+        "ppv": [
+          47,
+          69
+        ]
+      },
+      {
+        "sensitivity": [
+          57,
+          72
+        ],
+        "specificity": [
+          307,
+          328
+        ],
+        "ppv": [
+          57,
+          78
+        ]
+      },
+      {
+        "sensitivity": [
+          8,
+          20
+        ],
+        "specificity": [
+          371,
+          380
+        ],
+        "ppv": [
+          8,
+          17
+        ]
+      }
+    ]
+  }
+}
