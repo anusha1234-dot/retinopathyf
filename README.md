@@ -18,6 +18,7 @@ A simple, clear, and explainable deep learning project to detect and grade **Dia
 | 8 | `VIVA_GUIDE.md` | 5-slide outline and simple viva Q&A sheet. |
 | 9 | `hybrid_model.py`, `hybrid_data.py`, `hybrid_train.py`, `hybrid_evaluate.py` | **Hybrid model**: our CNN + the RetinaAI ResNet-50, joined by a learned gate (PyTorch). |
 | 9 | `DR_Hybrid_Colab.ipynb` | Trains and evaluates the hybrid on a free Colab GPU. |
+| 10 | `hybrid_monitor.py`, `monitoring/`, `grafana/`, `compose.yaml`, `Makefile` | Live training monitor with alerts that adjust the learning rate (see below). |
 | 9 | `tests/` | Automated tests: `python -m pytest tests -q` (no GPU, dataset or TensorFlow needed). |
 
 ---
@@ -44,6 +45,39 @@ streamlit run app.py                      # the hybrid appears in the sidebar on
 **Do not report scores from `--resnet_ckpt resnet50_dr_final.pth`.** The RetinaAI ResNet was trained
 on a different random split, so it has already seen images from our test set. The option exists for
 demos; such results are marked `leaky_init` / `_LEAKY` automatically.
+
+---
+
+## Live Training Monitor (Grafana)
+
+```
+training loop --> OpenTelemetry Collector --> Prometheus / Loki / Tempo --> Grafana dashboard --> alert rules
+      ^                                                                                              |
+      +------- change learning rate / roll back weights <------- Python controller <----- webhook ---+
+```
+
+Needs Docker, and training must run on the same computer (a Colab run cannot reach your laptop).
+
+```bash
+make up        # start everything, then open http://localhost:3000
+make data      # once: download DeepDRiD (about 1 GB, no login)
+make load      # short demo training; `make train` is the real one
+make chaos     # multiply the learning rate by 100 and watch the alert fix it
+make recover   # back to the planned learning rate and best weights
+make check     # prove that metrics, traces and logs are arriving
+```
+
+| Grafana alert | Fires when | Controller's action |
+|---|---|---|
+| Validation loss rising | It rose 2 epochs in a row | Halve the learning rate |
+| Learning rate too high | Training loss jumped over 10%, or LR is over 2x its plan | Cut the learning rate to a tenth |
+| Gradient instability | Gradients over 10x their recent average, or NaN | Lower LR, clip gradients, reload best weights |
+| Possible overfitting | Training accuracy up, validation accuracy down, 2 epochs in a row | Flag on the dashboard only |
+| Training stopped unexpectedly | The trainer went silent without finishing | None: a person must look |
+
+The best checkpoint is saved by the training loop itself whenever validation QWK improves, so a
+monitoring outage can never lose the best model. If the controller is unreachable, the usual
+`ReduceLROnPlateau` takes over. Decisions use validation data only, never the test set.
 
 ---
 

@@ -8,3 +8,4 @@ __pycache__/
 saved_model/*.pt
 *.pth
 .pytest_cache/
+.env

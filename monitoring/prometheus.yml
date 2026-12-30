@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 10s
+
+# Training metrics are pushed by the collector (remote write); only the controller is scraped.
+scrape_configs:
+  - job_name: dr-controller
+    static_configs:
+      - targets: ["controller:8008"]
+        labels: { service_name: dr-controller }

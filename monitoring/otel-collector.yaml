@@ -1,0 +1,35 @@
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 256, spike_limit_mib: 64 }
+  batch: { timeout: 1s }
+  # Keep Prometheus cheap: allow only the service name in as an extra label, and drop anything
+  # high-cardinality that might ever be attached to a metric by mistake.
+  transform/metrics:
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["service_name"], resource.attributes["service.name"])
+          - delete_key(attributes, "run.id")
+          - delete_key(attributes, "trace_id")
+          - delete_key(attributes, "image_id")
+
+exporters:
+  prometheusremotewrite:
+    endpoint: http://prometheus:9090/api/v1/write
+    resource_to_telemetry_conversion: { enabled: false }
+  otlphttp/loki: { endpoint: http://loki:3100/otlp }
+  otlphttp/tempo: { endpoint: http://tempo:4318 }
+
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics: { receivers: [otlp], processors: [memory_limiter, transform/metrics, batch], exporters: [prometheusremotewrite] }
+    logs: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/loki] }
+    traces: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/tempo] }

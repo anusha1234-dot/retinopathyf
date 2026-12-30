@@ -13,6 +13,7 @@ ImageNet weights and is trained only on our training split.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import random
@@ -46,33 +47,44 @@ def hybrid_loss(out, labels, class_weights, branch_weight=0.3, focus="hybrid"):
     return loss
 
 
-def run_epoch(model, loader, class_weights, device, optimizer=None, scaler=None, focus="hybrid"):
-    """One pass over the data. Trains if an optimizer is given. Returns (loss, accuracy, QWK)."""
+def run_epoch(model, loader, class_weights, device, optimizer=None, scaler=None, focus="hybrid",
+              monitor=None):
+    """One pass over the data. Trains if an optimizer is given. Returns (loss, accuracy, QWK, sensitivity)."""
     training = optimizer is not None
     # Mixed precision: float16 on GPU, bfloat16 on CPUs that support it (about 2x faster)
     dtype = torch.float16 if device == "cuda" else torch.bfloat16
     amp = device == "cuda" or torch.backends.cpu.get_cpu_capability().startswith("AVX512")
     model.train(training)
     total_loss, preds, truth = 0.0, [], []
-    for cnn_x, res_x, y in loader:
+    for i, (cnn_x, res_x, y) in enumerate(loader):
         cnn_x = cnn_x.to(device, memory_format=torch.channels_last)
         res_x = res_x.to(device, memory_format=torch.channels_last)
         y = y.to(device)
-        with torch.set_grad_enabled(training):
-            with torch.autocast(device, dtype=dtype, enabled=amp):
-                out = model(cnn_x, res_x)
-            loss = hybrid_loss(out, y, class_weights, focus=focus)
-        if training:
-            optimizer.zero_grad(set_to_none=True)
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
+        with monitor.batch(len(y)) if monitor and training else contextlib.nullcontext():
+            with torch.set_grad_enabled(training):
+                with torch.autocast(device, dtype=dtype, enabled=amp):
+                    out = model(cnn_x, res_x)
+                loss = hybrid_loss(out, y, class_weights, focus=focus)
+            if training:
+                optimizer.zero_grad(set_to_none=True)
+                scaler.scale(loss).backward()
+                usable = True
+                if monitor:
+                    scaler.unscale_(optimizer)
+                    usable = monitor.check_gradients([p for g in optimizer.param_groups for p in g["params"]])
+                # GradScaler skips NaN steps itself on GPU; without it we must skip them here
+                if usable or scaler.is_enabled():
+                    scaler.step(optimizer)
+                scaler.update()
+        if training and monitor and i % 5 == 4:
+            monitor.control(model, optimizer)
         total_loss += loss.item() * len(y)
         preds.append(out[focus].argmax(dim=1).cpu())
         truth.append(y.cpu())
     preds, truth = torch.cat(preds).numpy(), torch.cat(truth).numpy()
     qwk = cohen_kappa_score(truth, preds, weights="quadratic", labels=list(range(NUM_CLASSES)))
-    return total_loss / len(truth), float((preds == truth).mean()), float(np.nan_to_num(qwk))
+    sensitivity = [float((preds[truth == g] == g).mean()) if (truth == g).any() else 0.0 for g in range(NUM_CLASSES)]
+    return total_loss / len(truth), float((preds == truth).mean()), float(np.nan_to_num(qwk)), sensitivity
 
 
 def train(args):
@@ -85,6 +97,8 @@ def train(args):
     splits = {}
     for name in ("train", "val"):
         df = pd.read_csv(os.path.join(args.split_dir, f"{name}_split.csv"))
+        if args.limit:
+            df = df.sample(n=min(args.limit, len(df)), random_state=args.seed)
         print(f"Loading {len(df)} {name} images...")
         splits[name] = load_views(df, args.img_dir)
     loaders = {
@@ -115,8 +129,17 @@ def train(args):
 
     history, best_qwk = [], -np.inf
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    monitor = None
+    if args.monitor:
+        from hybrid_monitor import ControllerClient, TrainingMonitor
+
+        token = os.environ.get("CONTROLLER_TOKEN")
+        monitor = TrainingMonitor(
+            args.focus, args.out, ControllerClient(args.controller_url, token) if token else None,
+            allow_chaos=args.allow_chaos, endpoint=args.otlp_endpoint)
     for stage, epochs in ((1, args.stage1_epochs), (2, args.stage2_epochs)):
-        heads, deep = model.set_stage(stage)
+        # The CNN starts fully trained, so it has no fresh head: stage 1 would have nothing to learn
+        heads, deep = model.set_stage(2 if args.focus == "cnn" else stage)
         optimizer = torch.optim.AdamW(
             [{"params": heads, "lr": 1e-3 if stage == 1 else 3e-4}]
             + ([{"params": deep, "lr": args.backbone_lr}] if deep else []),
@@ -125,10 +148,20 @@ def train(args):
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=3)
         scaler = torch.amp.GradScaler(device, enabled=device == "cuda")
         stale = 0
+        if monitor:
+            monitor.start_stage(optimizer)
         for epoch in range(1, epochs + 1):
-            tr = run_epoch(model, loaders["train"], class_weights, device, optimizer, scaler, args.focus)
-            va = run_epoch(model, loaders["val"], class_weights, device, focus=args.focus)
-            scheduler.step(va[0])
+            with monitor.span("epoch", stage=stage, epoch=epoch) if monitor else contextlib.nullcontext():
+                with monitor.span("train") if monitor else contextlib.nullcontext():
+                    tr = run_epoch(model, loaders["train"], class_weights, device, optimizer, scaler,
+                                   args.focus, monitor)
+                with monitor.span("validate") if monitor else contextlib.nullcontext():
+                    va = run_epoch(model, loaders["val"], class_weights, device, focus=args.focus)
+                if monitor:
+                    monitor.end_epoch(stage, epoch, tr, va, max(best_qwk, va[2]), va[3])
+            # Only one of them may steer the LR: the Grafana controller if it is reachable, else this
+            if not (monitor and monitor.controller and monitor.controller.reachable):
+                scheduler.step(va[0])
             history.append({"stage": stage, "epoch": epoch, "loss": tr[0], "accuracy": tr[1],
                             "val_loss": va[0], "val_accuracy": va[1], "val_qwk": va[2]})
             print(f"Stage {stage} epoch {epoch}/{epochs} | loss {tr[0]:.4f} | val loss {va[0]:.4f} "
@@ -139,11 +172,16 @@ def train(args):
                 best_qwk, stale = va[2], 0
                 save_checkpoint(model, args.out, val_qwk=va[2], val_accuracy=va[1],
                                 leaky_init=bool(args.resnet_ckpt), focus=args.focus, seed=args.seed)
+                if monitor:
+                    monitor.log("best checkpoint saved", val_qwk=round(va[2], 4))
             else:
                 stale += 1
                 if stale >= args.patience:
                     print("Early stopping: validation QWK stopped improving.")
                     break
+
+    if monitor:
+        monitor.close()
 
     history_path = os.path.splitext(args.out)[0] + "_history.json"
     with open(history_path, "w") as f:
@@ -170,6 +208,11 @@ def parse_args(argv=None):
     p.add_argument("--patience", type=int, default=7)
     p.add_argument("--workers", type=int, default=2)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--limit", type=int, help="Use only this many images per split (quick demos)")
+    p.add_argument("--monitor", action="store_true", help="Send live telemetry (start it with `make up`)")
+    p.add_argument("--otlp_endpoint", default="http://localhost:4318")
+    p.add_argument("--controller_url", default="http://localhost:8008")
+    p.add_argument("--allow_chaos", action="store_true", help="Demo only: accept injected faults")
     return p.parse_args(argv)
 
 

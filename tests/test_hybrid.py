@@ -254,6 +254,15 @@ def test_single_branch_ablation_ignores_the_other_outputs():
     assert out["resnet"].grad is not None and out["hybrid"].grad is None and out["cnn"].grad is None
 
 
+@pytest.mark.parametrize("focus", ["cnn", "resnet"])
+def test_every_stage_can_train_a_single_branch(focus, views):
+    x, y = (batch(views[0][:2]), batch(views[1][:2])), torch.tensor([0, 4])
+    m = HybridDRModel()
+    for stage in (1, 2):
+        m.set_stage(2 if focus == "cnn" else stage)
+        hybrid_train.hybrid_loss(m(*x), y, torch.ones(5), focus=focus).backward()
+
+
 @pytest.mark.parametrize("leaky", [False, True])
 def test_train_then_evaluate_end_to_end(tmp_path, leaky):
     img_dir = tmp_path / "images"
