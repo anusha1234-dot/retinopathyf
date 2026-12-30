@@ -1,4 +1,4 @@
-.PHONY: up down data load train chaos recover check test
+.PHONY: app up down data load train chaos recover check test
 PYTHON ?= python
 DATA ?= data/deepdrid_splits
 IMAGENET ?=
@@ -13,7 +13,7 @@ TRAIN = CONTROLLER_TOKEN=$(TOKEN) $(PYTHON) hybrid_train.py --split_dir $(DATA) 
 up: .env            ## Start the monitoring stack and wait until it is healthy
 	docker compose up -d
 	@$(PYTHON) monitoring/check_stack.py
-	@echo "Dashboard: http://localhost:3000"
+	@echo "Developer dashboard: http://localhost:3000 (user admin, password: GRAFANA_ADMIN_PASSWORD in .env)"
 
 down:               ## Stop the stack (keeps all recorded data)
 	docker compose down
@@ -40,3 +40,6 @@ check:              ## Prove that metrics, exemplars, logs and traces are arrivi
 
 test:
 	$(PYTHON) -m pytest tests -q
+
+app:                ## The app for users (http://localhost:8501)
+	$(PYTHON) -m streamlit run patient_app.py --server.address localhost

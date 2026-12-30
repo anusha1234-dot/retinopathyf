@@ -48,6 +48,21 @@ demos; such results are marked `leaky_init` / `_LEAKY` automatically.
 
 ---
 
+## Three Screens, Three Audiences
+
+| Who | Start it with | What they see |
+|---|---|---|
+| **Users** | `streamlit run patient_app.py` | Photo in; stage 0-4, plain advice and a printable report in English, Kannada and Hindi |
+| Developers | `streamlit run app.py` | Heatmaps, probabilities, experiment tables |
+| Developers | `make up` | Grafana training monitor (login required) |
+
+The user app needs `saved_model/hybrid.pt`. It refuses photos that are clearly not of a retina, says so
+when it is unsure, and never says "no signs" if the chance of stage 2 or worse is 30% or more.
+It is a student project, **not a medical device**: a doctor and native speakers must approve the wording in
+`patient_text.py` before any real patient uses it.
+
+---
+
 ## Live Training Monitor (Grafana)
 
 ```
