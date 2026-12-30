@@ -90,6 +90,16 @@ def test_colab_checkpoint_loads_and_gives_same_output(tmp_path, views):
     torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
 
 
+def test_imagenet_file_replaces_backbone_but_keeps_five_class_head(tmp_path):
+    source = models.resnet50(weights=None)  # 1000-class head, like ImageNet weights
+    torch.save(source.state_dict(), tmp_path / "imagenet.pth")
+    branch = ResNetBranch()
+    head = branch.net.fc.weight.clone()
+    branch.load_imagenet_file(tmp_path / "imagenet.pth")
+    assert torch.equal(branch.net.conv1.weight, source.conv1.weight)
+    assert torch.equal(branch.net.fc.weight, head)
+
+
 # ---------- fusion behaviour ----------
 
 def test_both_branches_influence_the_fused_output(model, views):

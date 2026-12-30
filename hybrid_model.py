@@ -89,6 +89,14 @@ class ResNetBranch(nn.Module):
         features = fmap.mean(dim=(2, 3))
         return features, n.fc(features), fmap
 
+    def load_imagenet_file(self, path):
+        """Load a local ImageNet ResNet-50 file (for machines that cannot reach pytorch.org)."""
+        state = torch.load(path, map_location="cpu", weights_only=True)
+        # Drop the 1000-class ImageNet head and keep our own 5-class one
+        state = {k: v for k, v in state.items() if not k.startswith("fc.")}
+        state.update({f"fc.{k}": v for k, v in self.net.fc.state_dict().items()})
+        self.net.load_state_dict(state, strict=True)
+
     def load_colab_checkpoint(self, path):
         """Load resnet50_dr_final.pth (or the bare best_resnet50_dr.pth state dict)."""
         ckpt = torch.load(path, map_location="cpu", weights_only=True)

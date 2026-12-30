@@ -96,8 +96,10 @@ def train(args):
     weights = np.sqrt(counts.sum() / (NUM_CLASSES * np.maximum(counts, 1)))
     class_weights = torch.tensor(weights, dtype=torch.float32, device=device)
 
-    model = HybridDRModel(imagenet=args.resnet_init == "imagenet" and not args.resnet_ckpt)
+    model = HybridDRModel(imagenet=args.resnet_init == "imagenet" and not (args.resnet_ckpt or args.imagenet_file))
     model.cnn.load_keras_h5(args.cnn_ckpt)
+    if args.imagenet_file:
+        model.resnet.load_imagenet_file(args.imagenet_file)
     if args.resnet_ckpt:
         model.resnet.load_colab_checkpoint(args.resnet_ckpt)
         print("[!] ResNet starts from a checkpoint trained on a different split: "
@@ -149,6 +151,7 @@ def parse_args(argv=None):
     p.add_argument("--split_dir", default="saved_model")
     p.add_argument("--cnn_ckpt", default=os.path.join("saved_model", "versions", "cnn_v2.h5"))
     p.add_argument("--resnet_ckpt", help="Colab resnet50_dr_final.pth (inflates test score, see docstring)")
+    p.add_argument("--imagenet_file", help="Local ImageNet ResNet-50 weights, instead of downloading them")
     p.add_argument("--resnet_init", choices=["imagenet", "random"], default="imagenet")
     p.add_argument("--out", default=os.path.join("saved_model", "hybrid.pt"))
     p.add_argument("--stage1_epochs", type=int, default=4)
