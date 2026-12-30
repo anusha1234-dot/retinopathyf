@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 *.zip
 .streamlit/secrets.toml
+saved_model/*.pt
+*.pth
+.pytest_cache/

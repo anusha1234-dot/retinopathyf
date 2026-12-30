@@ -7,3 +7,9 @@ streamlit>=1.30.0
 pandas>=2.0.0
 numpy>=1.24.0
 pillow>=10.0.0
+
+# Hybrid model (Phase 9)
+torch>=2.3.0
+torchvision>=0.18.0
+h5py>=3.10.0
+pytest>=8.0.0

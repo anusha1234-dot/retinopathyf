@@ -19,6 +19,8 @@ from preprocess import IMG_SIZE, apply_clahe, crop_black_borders, preprocess_arr
 
 MODEL_PATH = os.path.join("saved_model", "dr_cnn.h5")
 METRICS_PATH = os.path.join("saved_model", "metrics.json")
+HYBRID_PATH = os.path.join("saved_model", "hybrid.pt")
+HYBRID_METRICS_PATH = os.path.join("saved_model", "hybrid_metrics.json")
 EXPERIMENTS_PATH = os.path.join("saved_model", "experiments.json")
 VERIFIED_IMG_DIR = os.path.join("data", "verified_new", "images")
 VERIFIED_CSV = os.path.join("data", "verified_new", "labels.csv")
@@ -178,8 +180,21 @@ def load_trained_model():
     return tf.keras.models.load_model(MODEL_PATH, compile=False)
 
 
-def load_metrics():
+@st.cache_resource
+def load_hybrid_model():
+    """Load the PyTorch CNN + ResNet-50 hybrid once (imported here so the CNN works without torch)."""
+    from hybrid_model import load_checkpoint
+
+    return load_checkpoint(HYBRID_PATH)[0]
+
+
+def load_metrics(use_hybrid=False):
     """Load saved evaluation metrics if available."""
+    if use_hybrid:
+        if not os.path.exists(HYBRID_METRICS_PATH):
+            return None
+        with open(HYBRID_METRICS_PATH, "r") as f:
+            return json.load(f)["hybrid"]
     if os.path.exists(METRICS_PATH):
         with open(METRICS_PATH, "r") as f:
             return json.load(f)
@@ -358,7 +373,7 @@ def main():
     )
     inject_custom_css()
 
-    metrics = load_metrics()
+    use_hybrid = False
 
     # Sidebar: Project info and model accuracy
     with st.sidebar:
@@ -366,13 +381,21 @@ def main():
         st.caption("Automated Diabetic Retinopathy Detection & Grading")
         st.divider()
 
+        # The hybrid option appears only after hybrid_train.py has produced a checkpoint
+        if os.path.exists(HYBRID_PATH):
+            use_hybrid = st.radio("Model", ["Hybrid (CNN + ResNet-50)", "Custom CNN"]).startswith("Hybrid")
+        metrics = load_metrics(use_hybrid)
+
         st.markdown("### Model Performance")
+        if metrics and metrics.get("leaky_init"):
+            st.warning("These scores are inflated: the ResNet had already seen some test images.")
         if metrics:
             st.metric("Test Accuracy (20% Split)", f"{metrics['test_accuracy'] * 100:.2f}%")
             st.metric("Quadratic Weighted Kappa", f"{metrics['qwk']:.4f}")
             st.caption(f"Tested on **{metrics['num_test_samples']}** unseen fundus images.")
         else:
-            st.info("Run `python train.py` and `python evaluate.py` to see test metrics.")
+            script = "hybrid_evaluate.py" if use_hybrid else "evaluate.py"
+            st.info(f"Run `python {script}` to see test metrics.")
 
         st.divider()
         st.markdown("### Pipeline Summary")
@@ -409,7 +432,7 @@ def main():
     tab_screen, tab_results = st.tabs(["🔬 Live Screening & Grad-CAM", "📊 Model Results & Charts"])
 
     with tab_screen:
-        model = load_trained_model()
+        model = load_hybrid_model() if use_hybrid else load_trained_model()
         if model is None:
             st.warning(f"Trained model not found at `{MODEL_PATH}`. Run `python train.py` first.")
             return
@@ -459,13 +482,23 @@ def main():
         img_batch = np.expand_dims(model_input, axis=0)
 
         # Step 2: Run CNN prediction (with optional 4-view TTA) and pick highest-probability grade
-        probs = predict_single_image(model, model_input, use_tta=use_tta)
+        if use_hybrid:
+            from hybrid_data import gradcam, make_views, predict_views
+
+            cnn_view, resnet_view = make_views(img_rgb)
+            hybrid_out = predict_views(model, cnn_view[None], resnet_view[None], use_tta=use_tta)
+            probs = hybrid_out["hybrid"][0]
+        else:
+            probs = predict_single_image(model, model_input, use_tta=use_tta)
         pred_grade = int(np.argmax(probs))
         confidence = float(probs[pred_grade]) * 100
         info = GRADE_INFO[pred_grade]
 
         # Step 3: Compute Grad-CAM attention heatmap and overlay it on the auto-cropped fundus
-        heatmap = make_gradcam_heatmap(img_batch, model, last_conv_layer_name="relu_4")
+        if use_hybrid:
+            heatmap, resnet_heatmap = gradcam(model, cnn_view, resnet_view)
+        else:
+            heatmap = make_gradcam_heatmap(img_batch, model, last_conv_layer_name="relu_4")
         heatmap_rgb, gradcam_overlay = overlay_gradcam(cropped_resized, heatmap, alpha=alpha)
 
         # Styled Diagnosis Banner Card
@@ -503,6 +536,21 @@ def main():
             with c3:
                 st.markdown('<div class="img-card-title">3. Grad-CAM Overlay</div>', unsafe_allow_html=True)
                 st.image(gradcam_overlay, width="stretch")
+
+            if use_hybrid:
+                st.markdown("#### What each branch contributed")
+                b1, b2 = st.columns(2)
+                b1.image(gradcam_overlay, caption="Custom CNN branch focus", width="stretch")
+                b2.image(
+                    overlay_gradcam(original_resized, resnet_heatmap, alpha=alpha)[1],
+                    caption="ResNet-50 branch focus",
+                    width="stretch",
+                )
+                st.caption(
+                    f"Gate leaned {float(hybrid_out['resnet_share'][0]):.0%} towards ResNet-50. On their own: "
+                    f"CNN says {GRADE_INFO[int(hybrid_out['cnn'][0].argmax())]['short']}, "
+                    f"ResNet-50 says {GRADE_INFO[int(hybrid_out['resnet'][0].argmax())]['short']}."
+                )
 
             with st.expander("View Raw Grad-CAM Attention Heatmap"):
                 st.image(heatmap_rgb, caption="CNN Focus Regions (Red = High Importance)", width=260)

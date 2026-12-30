@@ -16,6 +16,34 @@ A simple, clear, and explainable deep learning project to detect and grade **Dia
 | 6 | `app.py` | Streamlit web app with auto-crop + CLAHE, optional 4-view TTA, Grad-CAM heatmap, experiment comparison, and verified-label saving. |
 | 7 | `adapt.py` | Controlled continual learning with Experience Replay + optional EWC (`--ewc`) and a validation promotion gate. |
 | 8 | `VIVA_GUIDE.md` | 5-slide outline and simple viva Q&A sheet. |
+| 9 | `hybrid_model.py`, `hybrid_data.py`, `hybrid_train.py`, `hybrid_evaluate.py` | **Hybrid model**: our CNN + the RetinaAI ResNet-50, joined by a learned gate (PyTorch). |
+| 9 | `DR_Hybrid_Colab.ipynb` | Trains and evaluates the hybrid on a free Colab GPU. |
+| 9 | `tests/` | Automated tests: `python -m pytest tests -q` (no GPU, dataset or TensorFlow needed). |
+
+---
+
+## Hybrid Model (CNN + ResNet-50)
+
+```
+raw photo --+-- crop + CLAHE ---> Custom CNN (cnn_v2.h5) --> 128 features --+
+            |                                                               +--> gate --> 5 grades
+            +-- plain resize ---> ResNet-50 (ImageNet) ---> 2048 features --+
+```
+
+The gate learns, per image, how much to trust each network. Each branch also keeps its own
+classifier, so `hybrid_evaluate.py` reports hybrid vs. ResNet-only vs. CNN-only on the same test images.
+
+```bash
+python hybrid_train.py                    # GPU recommended; writes saved_model/hybrid.pt
+python hybrid_evaluate.py --tta --tag H1  # test scores, also logged to experiments.json
+streamlit run app.py                      # the hybrid appears in the sidebar once hybrid.pt exists
+```
+
+**No accuracy is claimed yet**: the hybrid still has to be trained on APTOS.
+
+**Do not report scores from `--resnet_ckpt resnet50_dr_final.pth`.** The RetinaAI ResNet was trained
+on a different random split, so it has already seen images from our test set. The option exists for
+demos; such results are marked `leaky_init` / `_LEAKY` automatically.
 
 ---
 

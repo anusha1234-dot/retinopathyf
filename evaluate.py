@@ -30,7 +30,6 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import train_test_split
-from tensorflow.keras.models import load_model
 
 from preprocess import IMG_SIZE, preprocess_image
 
@@ -205,6 +204,9 @@ def evaluate_model(model_path=DEFAULT_MODEL_PATH, csv_path=TEST_SPLIT_PATH, use_
 
     # WHY compile=False? We only run inference here, so we don't need the custom Focal Loss
     # function registered at load time—making evaluation work on any .h5 checkpoint.
+    # Imported here so hybrid_evaluate.py can reuse this file's helpers without TensorFlow.
+    from tensorflow.keras.models import load_model
+
     print(f"Loading model: {model_path} (TTA={'ON' if use_tta else 'OFF'})")
     model = load_model(model_path, compile=False)
     x_test, y_true = load_test_data(csv_path=csv_path)
