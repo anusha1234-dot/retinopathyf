@@ -34,7 +34,7 @@ datasources:
         spanStartTimeShift: -1m
         spanEndTimeShift: 1m
         customQuery: true
-        query: '{service_name="dr-trainer"} | trace_id="$${__trace.traceId}"'
+        query: '{service_name=~"dr-trainer|dr-eye-check"} | trace_id="$${__trace.traceId}"'
       tracesToMetrics:
         datasourceUid: prometheus
         spanStartTimeShift: -5m

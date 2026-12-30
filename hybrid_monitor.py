@@ -11,65 +11,22 @@ action against its own limits first. If monitoring is down, training simply carr
 """
 
 import json
-import logging
 import os
-import secrets
-import socket
-import sys
 import time
 import urllib.error
 import urllib.request
 from collections import deque
 from contextlib import contextmanager
-from datetime import datetime, timezone
 
 import torch
-from opentelemetry import metrics, trace
-from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.logs import SeverityNumber
-from opentelemetry.sdk.logs import LoggerProvider
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import MetricExportResult, PeriodicExportingMetricReader
-from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.sdk.trace.id_generator import IdGenerator
+from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
+
+from telemetry import Telemetry
 
 SERVICE = "dr-trainer"
 MIN_LR = 1e-7
 UNSTABLE_GRAD_RATIO = 10.0
-
-
-class UnseededIds(IdGenerator):
-    """Trace ids that ignore random.seed()."""
-
-    # WHY? The default generator uses Python's `random`, which training seeds with 42. Every run
-    # would then produce the same trace ids, and logs would link to another run's traces.
-    def generate_trace_id(self):
-        return secrets.randbits(128) or 1
-
-    def generate_span_id(self):
-        return secrets.randbits(64) or 1
-
-
-class MainProcessMetricExporter(OTLPMetricExporter):
-    """Sends metrics from the training process only."""
-
-    # WHY? DataLoader workers are forked copies of this process, and OpenTelemetry restarts its
-    # export thread in each copy. They would keep re-sending outdated values next to the real ones.
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._owner = os.getpid()
-
-    def export(self, *args, **kwargs):
-        if os.getpid() != self._owner:
-            return MetricExportResult.SUCCESS
-        return super().export(*args, **kwargs)
 
 
 class EpochHealth:
@@ -121,41 +78,20 @@ class ControllerClient:
             return []
 
 
-class TrainingMonitor:
+class TrainingMonitor(Telemetry):
     def __init__(self, model_name, checkpoint, controller=None, allow_chaos=False,
                  endpoint="http://localhost:4318", run_id=None):
-        self.labels = {"model": model_name}  # low cardinality only; run_id stays on traces and logs
+        super().__init__(SERVICE, endpoint, labels={"model": model_name}, run_id=run_id)
         self.checkpoint, self.controller, self.allow_chaos = checkpoint, controller, allow_chaos
         self.health = EpochHealth()
         self.clip_norm = float("inf")  # no clipping until a stability response asks for it
         self._norm_average, self._ratios, self._seen = None, deque(maxlen=20), 0
         self.base_lrs = []
 
-        resource = Resource.create({
-            "service.name": SERVICE,
-            "service.instance.id": socket.gethostname(),
-            "run.id": run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        })
-        self._tracing = TracerProvider(resource=resource, id_generator=UnseededIds())
-        self._tracing.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(f"{endpoint}/v1/traces")))
-        self.tracer = self._tracing.get_tracer(SERVICE)
-        self._logging = LoggerProvider(resource=resource)
-        self._logging.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(f"{endpoint}/v1/logs")))
-        self._logger = self._logging.get_logger(SERVICE)
-        reader = PeriodicExportingMetricReader(
-            MainProcessMetricExporter(f"{endpoint}/v1/metrics"), export_interval_millis=5000)
-        buckets = ExplicitBucketHistogramAggregation([0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 30, 60])
-        self._metering = MeterProvider(
-            metric_readers=[reader], resource=resource,
-            views=[View(instrument_name="dr_batch_duration", aggregation=buckets)])
-        meter = self._metering.get_meter(SERVICE)
-        self._gauges, self._meter = {}, meter
-        self._duration = meter.create_histogram("dr_batch_duration", unit="s")
-        self._batches = meter.create_counter("dr_batches")
-        self._images = meter.create_counter("dr_images")
-        self._applied = meter.create_counter("dr_actions_applied")
-        # Exporters report every failed push at ERROR; one unreachable collector would flood the log
-        logging.getLogger("opentelemetry").setLevel(logging.CRITICAL)
+        self._duration = self.meter.create_histogram("dr_batch_duration", unit="s")
+        self._batches = self.meter.create_counter("dr_batches")
+        self._images = self.meter.create_counter("dr_images")
+        self._applied = self.meter.create_counter("dr_actions_applied")
         self.set("dr_run_active", 1)
         self.set("dr_overfitting_flag", 0)
         self._publish_health()
@@ -163,27 +99,6 @@ class TrainingMonitor:
             controller.poll()  # throw away actions meant for an earlier run
 
     # ---------- telemetry ----------
-
-    def set(self, name, value, **labels):
-        if name not in self._gauges:
-            self._gauges[name] = self._meter.create_gauge(name)
-        self._gauges[name].set(float(value), {**self.labels, **labels})
-
-    def log(self, message, level="INFO", **fields):
-        """Structured JSON log carrying the current trace_id/span_id."""
-        context = trace.get_current_span().get_span_context()
-        record = {"level": level, "message": message, **self.labels, **fields}
-        if context.is_valid:
-            record["trace_id"] = trace.format_trace_id(context.trace_id)
-            record["span_id"] = trace.format_span_id(context.span_id)
-        line = json.dumps(record)
-        print(line, file=sys.stderr if level == "ERROR" else sys.stdout, flush=True)
-        self._logger.emit(body=line, severity_text=level, severity_number=SeverityNumber[level])
-
-    @contextmanager
-    def span(self, name, **attributes):
-        with self.tracer.start_as_current_span(name, attributes=attributes) as span:
-            yield span
 
     @contextmanager
     def batch(self, size):
@@ -308,5 +223,4 @@ class TrainingMonitor:
     def close(self):
         self.set("dr_run_active", 0)
         self.log("training finished")
-        for provider in (self._tracing, self._logging, self._metering):
-            provider.shutdown()
+        self.shutdown()

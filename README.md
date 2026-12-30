@@ -52,12 +52,14 @@ demos; such results are marked `leaky_init` / `_LEAKY` automatically.
 
 | Who | Start it with | What they see |
 |---|---|---|
-| **Users** | `streamlit run patient_app.py` | Photo in; stage 0-4, plain advice and a printable report in English, Kannada and Hindi |
+| **Users** | `python patient_app.py`, then open <http://localhost:8501> | Photo in; stage 0-4 and plain advice in English, Kannada and Hindi; one report for themselves, one in medical language for their doctor |
 | Developers | `streamlit run app.py` | Heatmaps, probabilities, experiment tables |
-| Developers | `make up` | Grafana training monitor (login required) |
+| Developers | `make up`, then `make app` | Grafana (login required): one dashboard for training, one for the health of the user app. No photos or names are sent |
 
-The user app needs `saved_model/hybrid.pt`. It refuses photos that are clearly not of a retina, says so
-when it is unsure, and never says "no signs" if the chance of stage 2 or worse is 30% or more.
+The user app averages every `saved_model/hybrid*.pt` file (an ensemble). It refuses photos that are clearly not
+of a retina, says so when it is unsure, and does not say "no signs" when the risk of stage 2 or worse is above the
+limit in `saved_model/model_card.json`. That file also holds the measured test results quoted in the doctor's report.
+After changing model files, run `python make_model_card.py`: it tunes on validation photos and measures on test photos.
 It is a student project, **not a medical device**: a doctor and native speakers must approve the wording in
 `patient_text.py` before any real patient uses it.
 

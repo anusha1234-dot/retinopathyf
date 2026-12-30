@@ -1,94 +1,183 @@
 """
 Phase 11: The app for users. Photo in, simple result out, in English, Kannada or Hindi.
 
-    streamlit run patient_app.py
+    python patient_app.py            then open http://localhost:8501
 
-Nothing technical is shown here. Developers use app.py (heatmaps, metrics) and Grafana (training).
+Nothing technical is shown here. Developers use app.py (heatmaps, metrics) and Grafana. Set
+DR_TELEMETRY=http://localhost:4318 to send speed, errors and result counts to Grafana; photos,
+names and file names are never sent or saved.
 """
 
+import contextlib
+import hashlib
+import json
 import os
+import time
+from collections import OrderedDict
+from io import BytesIO
 
 import numpy as np
-import streamlit as st
-from PIL import Image, ImageOps
+from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps, UnidentifiedImageError
 
-from hybrid_data import make_views, predict_views
-from hybrid_model import load_checkpoint
-from patient_report import assess, build_report, looks_like_fundus
+from eye_model import EyeModel
+from patient_report import COLORS, assess, build_doctor_report, build_patient_report, looks_like_fundus
 from patient_text import LANGUAGES, TEXT
 
-MODEL_PATH = os.getenv("DR_MODEL_PATH", os.path.join("saved_model", "hybrid.pt"))
-
-STYLE = """<style>
-.block-container{max-width:720px;padding-top:2.5rem}
-html,body,.stApp{font-size:18px}
-.card{border-radius:12px;padding:22px 24px;color:#fff;margin:6px 0 14px}
-.card .stage{font-size:.95rem;opacity:.92}.card .found{font-size:1.45rem;font-weight:700;line-height:1.45;margin-top:4px}
-.steps{display:flex;gap:5px;margin:0 0 18px}
-.steps div{flex:1;text-align:center;font-size:.8rem;line-height:1.35;padding:9px 3px;border-radius:6px;background:#e8eeec;color:#33413f}
-.steps div.on{color:#fff;font-weight:700}
-.todo{font-size:1.15rem;line-height:1.55;margin-bottom:10px}
-</style>"""
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAX_BYTES = 20 * 1024 * 1024
+MAX_PIXELS = 60_000_000
+SERVICE = "dr-eye-check"
 
 
-@st.cache_resource
-def get_model():
-    return load_checkpoint(MODEL_PATH)[0]
+class Rejected(Exception):
+    """The photo cannot be checked. `reason` is a key in patient_text.TEXT."""
+
+    def __init__(self, reason):
+        self.reason = reason
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
-def predict(img_rgb):
-    cnn_view, resnet_view = make_views(img_rgb)
-    return predict_views(get_model(), cnn_view[None], resnet_view[None], use_tta=True)["hybrid"][0]
+class AppMonitor:
+    """Counts and timings for developers. Does nothing unless an endpoint is given."""
+
+    def __init__(self, endpoint):
+        self.telemetry = None
+        if endpoint:
+            from telemetry import Telemetry
+
+            self.telemetry = t = Telemetry(SERVICE, endpoint)
+            self.requests = t.meter.create_counter("dr_app_requests")
+            self.stages = t.meter.create_counter("dr_app_results")
+            self.duration = t.meter.create_histogram("dr_app_request_duration", unit="s")
+            # Start every counter at 0, or Prometheus would miss the first event of each kind
+            for outcome in ("ok", "not_eye", "bad_file", "too_big", "error"):
+                self.requests.add(0, {"kind": "check", "outcome": outcome})
+            for stage in range(5):
+                for certainty in ("clear", "unsure", "unclear"):
+                    self.stages.add(0, {"stage": str(stage), "certainty": certainty})
+
+    @contextlib.contextmanager
+    def request(self, kind):
+        """Wrap one request. Set info["outcome"] inside; failures are recorded automatically."""
+        info = {"outcome": "ok"}
+        if not self.telemetry:
+            yield info
+            return
+        start = time.perf_counter()
+        with self.telemetry.span(kind) as span:
+            try:
+                yield info
+            except Rejected as error:
+                info["outcome"] = error.reason
+                raise
+            except Exception as error:
+                info["outcome"] = "error"
+                span.record_exception(error)
+                self.telemetry.log("request failed", "ERROR", kind=kind, error=type(error).__name__)
+                raise
+            finally:
+                self.duration.record(time.perf_counter() - start, {"kind": kind})
+                self.requests.add(1, {"kind": kind, "outcome": info["outcome"]})
+                self.telemetry.log("request finished", kind=kind, outcome=info["outcome"],
+                                   seconds=round(time.perf_counter() - start, 2))
+
+    def result(self, outcome):
+        if self.telemetry:
+            advice = "unclear" if outcome.unclear else "unsure" if outcome.unsure else "clear"
+            self.stages.add(1, {"stage": str(outcome.grade), "certainty": advice})
 
 
-def main():
-    st.set_page_config(page_title="Diabetes Eye Check", page_icon="👁️", layout="centered")
-    st.markdown(STYLE, unsafe_allow_html=True)
-    lang = st.radio("Language / ಭಾಷೆ / भाषा", list(LANGUAGES), format_func=LANGUAGES.get, horizontal=True)
-    t = TEXT[lang]
-    st.title(t["title"])
-    st.write(t["intro"])
-    if not os.path.exists(MODEL_PATH):
-        st.error(t["not_ready"])
-        return
-
-    # Fixed keys keep the photo and name when the user switches language
-    name = st.text_input(t["name"], key="name", max_chars=80)
-    upload = st.file_uploader(t["upload"], type=["png", "jpg", "jpeg"], help=t["photo_help"], key="photo")
-    st.caption(t["privacy"])
-    if upload is None:
-        return
+def read_photo(data):
+    if len(data) > MAX_BYTES:
+        raise Rejected("too_big")
     try:
-        img_rgb = np.array(ImageOps.exif_transpose(Image.open(upload)).convert("RGB"))
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        st.error(t["bad_file"])
-        return
-    if not looks_like_fundus(img_rgb):
-        st.error(t["not_eye"])
-        return
-    with st.spinner(t["working"]):
-        outcome = assess(predict(img_rgb))
+        image = Image.open(BytesIO(data))
+        if image.width * image.height > MAX_PIXELS:
+            raise Rejected("too_big")
+        if image.format not in ("JPEG", "PNG"):
+            raise Rejected("bad_file")
+        img_rgb = np.array(ImageOps.exif_transpose(image).convert("RGB"))
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise Rejected("bad_file") from None
+    if min(img_rgb.shape[:2]) < 200 or not looks_like_fundus(img_rgb):
+        raise Rejected("not_eye")
+    return img_rgb
 
-    st.header(t["result"])
-    st.markdown(
-        f'<div class="card" style="background:{outcome.color}"><div class="stage">'
-        f'{t["stage"].format(n=outcome.grade)}</div><div class="found">{outcome.found(lang)}</div></div>'
-        '<div class="steps">' + "".join(
-            f'<div class="on" style="background:{outcome.color}">{i}<br>{s}</div>' if i == outcome.grade
-            else f"<div>{i}<br>{s}</div>" for i, s in enumerate(t["stages"])) + "</div>"
-        f'<div class="todo"><b>{t["todo"]}:</b> {outcome.advice(lang)}</div>',
-        unsafe_allow_html=True,
-    )
-    if outcome.unsure:
-        st.info(t["unsure"])
-    st.warning(t["emergency"])
-    st.download_button(t["download"], build_report(outcome, img_rgb, name, lang), type="primary",
-                       file_name="eye-check-report.html", mime="text/html")
-    st.caption(t["print_hint"])
-    st.image(img_rgb, width=260)
-    st.caption(t["disclaimer"])
+
+def create_app(model=None, telemetry_endpoint=None):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    model = model or EyeModel(os.path.join(HERE, "saved_model"))
+    monitor = AppMonitor(telemetry_endpoint)
+    # Remember a few results (numbers only, never photos) so opening a report is instant
+    recent = OrderedDict()
+    app.mount("/fonts", StaticFiles(directory=os.path.join(HERE, "web", "fonts")), name="fonts")
+    with open(os.path.join(HERE, "web", "index.html"), encoding="utf-8") as f:
+        page = f.read().replace("__TEXT__", json.dumps(TEXT, ensure_ascii=False)).replace(
+            "__LANGUAGES__", json.dumps(LANGUAGES, ensure_ascii=False)).replace("__COLORS__", json.dumps(COLORS))
+
+    def check(data):
+        if not model.ready:
+            raise Rejected("not_ready")
+        img_rgb = read_photo(data)
+        key = hashlib.sha256(data).digest()
+        if key not in recent:
+            recent[key] = model.predict(img_rgb)
+            while len(recent) > 50:
+                recent.popitem(last=False)
+        prediction = recent[key]
+        return img_rgb, prediction, assess(prediction["probs"], model.settings)
+
+    @app.exception_handler(Rejected)
+    def rejected(_, error):
+        return JSONResponse({"error": error.reason}, status_code=503 if error.reason == "not_ready" else 422)
+
+    @app.exception_handler(Exception)
+    def failed(_, error):
+        return JSONResponse({"error": "failed"}, status_code=500)  # never show internals to users
+
+    @app.middleware("http")
+    async def protect(request, call_next):
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+    @app.get("/", response_class=HTMLResponse)
+    def index():
+        return page
+
+    # Plain `def`, not `async def`: FastAPI then runs these in worker threads, so the page stays
+    # responsive while the model is thinking.
+    @app.post("/api/check")
+    def api_check(photo: UploadFile = File()):
+        with monitor.request("check"):
+            _, _, outcome = check(photo.file.read(MAX_BYTES + 1))
+            monitor.result(outcome)
+            return {"stage": outcome.grade, "unclear": outcome.unclear, "unsure": outcome.unsure,
+                    "color": outcome.color}
+
+    @app.post("/api/report/{kind}", response_class=HTMLResponse)
+    def api_report(kind: str, photo: UploadFile = File(), name: str = Form("", max_length=80),
+                   eye: str = Form("unknown", pattern="^(right|left|unknown)$"),
+                   lang: str = Form("en", pattern="^(en|kn|hi)$")):
+        if kind not in ("me", "doctor"):
+            return JSONResponse({"error": "failed"}, status_code=404)
+        with monitor.request(f"report_{kind}"):
+            img_rgb, prediction, outcome = check(photo.file.read(MAX_BYTES + 1))
+            if kind == "me":
+                return build_patient_report(outcome, img_rgb, name, eye, lang)
+            heatmaps = model.explain(img_rgb, outcome.grade)
+            return build_doctor_report(outcome, prediction, img_rgb, heatmaps, model.card, name, eye)
+
+    return app
 
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    # 127.0.0.1 = this computer only. Behind a real server add HTTPS before using another address.
+    uvicorn.run(create_app(telemetry_endpoint=os.getenv("DR_TELEMETRY")),
+                host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8501")), log_level="warning")

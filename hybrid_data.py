@@ -112,15 +112,16 @@ def predict_views(model, cnn_views, resnet_views, use_tta=False, batch_size=32):
     return {k: np.concatenate(v) for k, v in collected.items()}
 
 
-def gradcam(model, cnn_view, resnet_view):
-    """Grad-CAM of the *fused* prediction in each branch -> (cnn heatmap, resnet heatmap) in [0, 1]."""
+def gradcam(model, cnn_view, resnet_view, grade=None):
+    """Grad-CAM of the *fused* prediction (or a given grade) in each branch -> (cnn heatmap, resnet heatmap) in [0, 1]."""
     device = next(model.parameters()).device
     with torch.enable_grad():
         # Inputs require grad so this works even when the model weights are frozen
         inputs = [to_tensor(v)[None].to(device).requires_grad_() for v in (cnn_view, resnet_view)]
         out = model(*inputs)
         maps = [out["cnn_map"], out["resnet_map"]]
-        grads = torch.autograd.grad(out["hybrid"][0].max(), maps)
+        logits = out["hybrid"][0]
+        grads = torch.autograd.grad(logits.max() if grade is None else logits[grade], maps)
     heatmaps = []
     for fmap, grad in zip(maps, grads):
         cam = torch.relu((fmap * grad.mean(dim=(2, 3), keepdim=True)).sum(dim=1))[0]

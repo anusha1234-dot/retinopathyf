@@ -2,6 +2,7 @@
 PYTHON ?= python
 DATA ?= data/deepdrid_splits
 IMAGENET ?=
+DR_TELEMETRY ?= http://localhost:4318
 TOKEN = $$(sed -n 's/^CONTROLLER_TOKEN=//p' .env)
 TRAIN = CONTROLLER_TOKEN=$(TOKEN) $(PYTHON) hybrid_train.py --split_dir $(DATA) --monitor \
         $(if $(IMAGENET),--imagenet_file $(IMAGENET))
@@ -42,4 +43,4 @@ test:
 	$(PYTHON) -m pytest tests -q
 
 app:                ## The app for users (http://localhost:8501)
-	$(PYTHON) -m streamlit run patient_app.py --server.address localhost
+	DR_TELEMETRY=$(DR_TELEMETRY) $(PYTHON) patient_app.py

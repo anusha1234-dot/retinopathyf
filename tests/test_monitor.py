@@ -20,10 +20,9 @@ import controller as ctl  # noqa: E402
 from hybrid_monitor import (  # noqa: E402
     ControllerClient,
     EpochHealth,
-    MainProcessMetricExporter,
     TrainingMonitor,
-    UnseededIds,
 )
+from telemetry import MainProcessMetricExporter, UnseededIds  # noqa: E402
 
 TOKEN = "test-token-1234567890"
 

@@ -278,7 +278,7 @@
               "datasourceUid": "prometheus",
               "model": {
                 "refId": "A",
-                "expr": "last_over_time(dr_run_active[15m]) == 1 unless dr_run_active",
+                "expr": "max by (model, service_name) (last_over_time(dr_run_active[15m])) == 1 unless max by (model, service_name) (dr_run_active)",
                 "instant": true,
                 "range": false,
                 "datasource": {
@@ -300,6 +300,128 @@
                       "type": "gt",
                       "params": [
                         0
+                      ]
+                    }
+                  }
+                ],
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "uid": "dr-app-errors",
+          "title": "Eye check failing",
+          "condition": "C",
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "labels": {
+            "severity": "critical",
+            "service_name": "dr-eye-check"
+          },
+          "annotations": {
+            "summary": "Users are seeing an error instead of a result.",
+            "action": "Open the App Log on the Eye Check App dashboard.",
+            "__dashboardUid__": "dr-eye-check",
+            "__panelId__": "2"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "sum by (service_name) (increase(dr_app_requests_total{outcome=\"error\"}[5m]))",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "A",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ],
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "uid": "dr-app-slow",
+          "title": "Eye check slow",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "labels": {
+            "severity": "warning",
+            "service_name": "dr-eye-check"
+          },
+          "annotations": {
+            "summary": "Results take over 15 seconds for the slowest 5% of users.",
+            "action": "Open a slow trace from the Time to Result panel.",
+            "__dashboardUid__": "dr-eye-check",
+            "__panelId__": "10"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(dr_app_request_duration_seconds_bucket{kind=\"check\"}[5m])))",
+                "instant": true,
+                "range": false,
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "prometheus"
+                }
+              }
+            },
+            {
+              "refId": "C",
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "A",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        15
                       ]
                     }
                   }
