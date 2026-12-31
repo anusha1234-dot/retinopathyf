@@ -1,56 +1,54 @@
 {
   "members": [
-    "hybrid_1.pt",
-    "hybrid_2.pt",
-    "hybrid_3.pt"
+    "hybrid_448.pt"
   ],
   "dataset": "DeepDRiD, official evaluation set",
   "settings": {
-    "temperature": 0.55,
-    "refer_probability": 0.33,
+    "temperature": 0.45,
+    "refer_probability": 0.34,
     "min_confidence": 0.55
   },
   "validation": {
     "n": 400,
     "correct": [
-      266,
+      269,
       400
     ],
     "within_one_grade": [
-      366,
+      369,
       400
     ],
-    "qwk": 0.8048,
+    "qwk": 0.8266,
     "refer_sensitivity": [
-      162,
+      163,
       180
     ],
     "refer_specificity": [
-      186,
+      192,
       220
     ],
     "referable_told_no_signs": [
-      7,
+      5,
       180
     ],
     "per_grade": [
       {
         "sensitivity": [
-          134,
+          138,
           174
         ],
         "specificity": [
-          203,
+          201,
           226
         ],
         "ppv": [
-          134,
-          157
+          138,
+          163
         ]
       },
       {
         "sensitivity": [
-          23,
+          20,
           46
         ],
         "specificity": [
@@ -58,41 +56,41 @@
           354
         ],
         "ppv": [
-          23,
-          59
+          20,
+          56
         ]
       },
       {
         "sensitivity": [
-          44,
+          49,
           92
         ],
         "specificity": [
-          275,
+          274,
           308
         ],
         "ppv": [
-          44,
-          77
+          49,
+          83
         ]
       },
       {
         "sensitivity": [
-          56,
+          55,
           68
         ],
         "specificity": [
-          299,
+          305,
           332
         ],
         "ppv": [
-          56,
-          89
+          55,
+          82
         ]
       },
       {
         "sensitivity": [
-          9,
+          7,
           20
         ],
         "specificity": [
@@ -100,8 +98,8 @@
           380
         ],
         "ppv": [
-          9,
-          18
+          7,
+          16
         ]
       }
     ]
@@ -109,20 +107,20 @@
   "test": {
     "n": 400,
     "correct": [
-      286,
+      296,
       400
     ],
     "within_one_grade": [
-      382,
+      384,
       400
     ],
-    "qwk": 0.8429,
+    "qwk": 0.8611,
     "refer_sensitivity": [
-      149,
+      151,
       164
     ],
     "refer_specificity": [
-      206,
+      218,
       236
     ],
     "referable_told_no_signs": [
@@ -136,26 +134,26 @@
           200
         ],
         "specificity": [
-          177,
+          182,
           200
         ],
         "ppv": [
           163,
-          186
+          181
         ]
       },
       {
         "sensitivity": [
-          11,
+          17,
           36
         ],
         "specificity": [
-          325,
+          324,
           364
         ],
         "ppv": [
-          11,
-          50
+          17,
+          57
         ]
       },
       {
@@ -164,17 +162,17 @@
           72
         ],
         "specificity": [
-          306,
+          309,
           328
         ],
         "ppv": [
           47,
-          69
+          66
         ]
       },
       {
         "sensitivity": [
-          57,
+          60,
           72
         ],
         "specificity": [
@@ -182,22 +180,22 @@
           328
         ],
         "ppv": [
-          57,
-          78
+          60,
+          81
         ]
       },
       {
         "sensitivity": [
-          8,
+          9,
           20
         ],
         "specificity": [
-          371,
+          374,
           380
         ],
         "ppv": [
-          8,
-          17
+          9,
+          15
         ]
       }
     ]

@@ -10,6 +10,7 @@ import json
 import os
 import threading
 
+import cv2
 import numpy as np
 
 from hybrid_data import gradcam, make_views, predict_views
@@ -27,7 +28,9 @@ def calibrate(probs, temperature):
 class EyeModel:
     def __init__(self, folder="saved_model"):
         self.paths = sorted(glob.glob(os.path.join(folder, "hybrid*.pt")))
-        self.models = [load_checkpoint(p)[0] for p in self.paths]
+        loaded = [load_checkpoint(p) for p in self.paths]
+        self.models = [m for m, _ in loaded]
+        self.sizes = [info.get("resnet_size", 224) for _, info in loaded]  # ResNet input size of each
         self._lock = threading.Lock()  # one photo at a time: parallel ones would only slow each other
         self.card = None
         card_path = os.path.join(folder, "model_card.json")
@@ -47,9 +50,10 @@ class EyeModel:
 
     def predict(self, img_rgb):
         """Return calibrated probabilities plus what each network and each member said."""
-        cnn, resnet = make_views(img_rgb)
+        views = {size: make_views(img_rgb, size) for size in set(self.sizes)}
         with self._lock:
-            outs = [predict_views(m, cnn[None], resnet[None], use_tta=True) for m in self.models]
+            outs = [predict_views(m, views[z][0][None], views[z][1][None], use_tta=True)
+                    for m, z in zip(self.models, self.sizes)]
         t = self.settings["temperature"]
         return {
             "probs": calibrate(np.mean([o["hybrid"][0] for o in outs], axis=0), t),
@@ -60,7 +64,7 @@ class EyeModel:
 
     def explain(self, img_rgb, grade):
         """Average Grad-CAM for one grade -> (cnn heatmap, resnet heatmap)."""
-        cnn, resnet = make_views(img_rgb)
         with self._lock:
-            maps = [gradcam(m, cnn, resnet, grade) for m in self.models]
-        return tuple(np.mean([m[i] for m in maps], axis=0) for i in (0, 1))
+            maps = [gradcam(m, *make_views(img_rgb, z), grade) for m, z in zip(self.models, self.sizes)]
+        # Models with different input sizes give heatmaps of different sizes: scale before averaging
+        return tuple(np.mean([cv2.resize(m[i], (56, 56)) for m in maps], axis=0) for i in (0, 1))

@@ -76,21 +76,25 @@ function views(rgba, w, h) {
     clahe.apply(light, better); channels.set(0, better); cv.merge(channels, lab);
     const cnn = mat(new cv.Mat()); cv.cvtColor(lab, cnn, cv.COLOR_Lab2RGB);
 
-    const plain = mat(cv.matFromArray(SIZE, SIZE, cv.CV_8UC3, pillowResize(rgb.data, w, h, SIZE)));
+    const big = card.resnet_size || SIZE, plain = mat(cv.matFromArray(big, big, cv.CV_8UC3, pillowResize(rgb.data, w, h, big)));
     return [cnn, plain].map(view => fourViews(cv, view, mat));
   } finally { keep.forEach(m => m.delete()); }
 }
-// Test-time augmentation: original, mirror, +10 and -10 degrees, as one (4, 3, 224, 224) tensor
+// Test-time augmentation: original, mirror, +10 and -10 degrees, as four (1, 3, size, size) tensors.
+// They run one at a time, because all four together would need too much memory on phones.
 function fourViews(cv, view, mat) {
+  const size = view.rows, area = size * size;
   const mirror = mat(new cv.Mat()); cv.flip(view, mirror, 1);
   const turned = [10, -10].map(angle => {
-    const m = mat(cv.getRotationMatrix2D(new cv.Point(SIZE / 2, SIZE / 2), angle, 1)), out = mat(new cv.Mat());
-    cv.warpAffine(view, out, m, new cv.Size(SIZE, SIZE), cv.INTER_LINEAR, cv.BORDER_REFLECT_101, new cv.Scalar());
+    const m = mat(cv.getRotationMatrix2D(new cv.Point(size / 2, size / 2), angle, 1)), out = mat(new cv.Mat());
+    cv.warpAffine(view, out, m, new cv.Size(size, size), cv.INTER_LINEAR, cv.BORDER_REFLECT_101, new cv.Scalar());
     return out;
   });
-  const area = SIZE * SIZE, tensor = new Float32Array(4 * 3 * area);
-  [view, mirror, ...turned].forEach((v, n) => { for (let i = 0; i < area; i++) for (let c = 0; c < 3; c++) tensor[(n * 3 + c) * area + i] = v.data[i * 3 + c] / 255; });
-  return new ort.Tensor("float32", tensor, [4, 3, SIZE, SIZE]);
+  return [view, mirror, ...turned].map(v => {
+    const tensor = new Float32Array(3 * area);
+    for (let i = 0; i < area; i++) for (let c = 0; c < 3; c++) tensor[c * area + i] = v.data[i * 3 + c] / 255;
+    return new ort.Tensor("float32", tensor, [1, 3, size, size]);
+  });
 }
 // Same rules as looks_like_fundus() in patient_report.py
 function looksLikeFundus(d) {
@@ -102,7 +106,7 @@ function looksLikeFundus(d) {
   }
   return lit / (SIZE * SIZE) >= .3 && r > 1.05 * g && r > 1.05 * b && dark / corner > .85;
 }
-const average = t => [0, 1, 2, 3, 4].map(g => (t.data[g] + t.data[5 + g] + t.data[10 + g] + t.data[15 + g]) / 4);
+const average = list => [0, 1, 2, 3, 4].map(g => list.reduce((sum, t) => sum + t.data[g], 0) / list.length);
 const best = p => p.indexOf(Math.max(...p));
 
 async function check(file) {
@@ -116,7 +120,11 @@ async function check(file) {
   await ready;
   const input = views(context.getImageData(0, 0, w, h).data, w, h);
   if (!input) throw "not_eye";
-  const out = await session.run({cnn_view: input[0], resnet_view: input[1]});
+  const out = {hybrid: [], cnn: [], resnet: []};
+  for (let i = 0; i < 4; i++) {
+    const one = await session.run({cnn_view: input[0][i], resnet_view: input[1][i]});
+    for (const k in out) out[k].push(one[k]);
+  }
   const sharp = average(out.hybrid).map(p => Math.max(p, 1e-7) ** (1 / card.settings.temperature)), sum = sharp.reduce((a, b) => a + b);
   const probs = sharp.map(p => p / sum), stage = best(probs), referable = probs[2] + probs[3] + probs[4];
   return {probs, stage, referable, unclear: stage < 2 && referable >= card.settings.refer_probability,

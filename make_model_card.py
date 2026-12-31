@@ -21,10 +21,12 @@ from patient_report import assess
 
 
 def ensemble_probs(model, csv_path, img_dir):
-    cnn, resnet, y = load_views(pd.read_csv(csv_path), img_dir)
-    member_probs = []
-    for path, member in zip(model.paths, model.models):
-        member_probs.append(predict_views(member, cnn, resnet, use_tta=True)["hybrid"])
+    df, member_probs, loaded = pd.read_csv(csv_path), [], None
+    for path, member, size in zip(model.paths, model.models, model.sizes):
+        if loaded != size:
+            cnn, resnet, y = load_views(df, img_dir, size)
+            loaded = size
+        member_probs.append(predict_views(member, cnn, resnet, use_tta=True, batch_size=8)["hybrid"])
         print(f"  {os.path.basename(path)}: accuracy {(member_probs[-1].argmax(axis=1) == y).mean():.1%}")
     return np.mean(member_probs, axis=0).astype(float), y
 

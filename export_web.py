@@ -56,13 +56,13 @@ def compress_weights(model, int8_from=300_000):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default=os.path.join("saved_model", "hybrid_3.pt"))
+    p.add_argument("--model", default=os.path.join("saved_model", "hybrid_448.pt"))
     p.add_argument("--out", default=os.path.join("web_model", "model.bin"))
     a = p.parse_args()
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    x = torch.rand(2, 3, 224, 224)
-    # batch of 4 = the four test-time views, averaged by the page
-    torch.onnx.export(Probabilities(load_checkpoint(a.model)[0]).eval(), (x, x), a.out + ".onnx", dynamo=False,
+    model, info = load_checkpoint(a.model)
+    size = info.get("resnet_size", 224)  # also goes into card.json as "resnet_size"
+    torch.onnx.export(Probabilities(model).eval(), (torch.rand(2, 3, 224, 224), torch.rand(2, 3, size, size)), a.out + ".onnx", dynamo=False,
                       input_names=["cnn_view", "resnet_view"], output_names=["hybrid", "cnn", "resnet"], opset_version=17,
                       dynamic_axes={k: {0: "batch"} for k in ("cnn_view", "resnet_view", "hybrid", "cnn", "resnet")})
     onnx.save(compress_weights(onnx.load(a.out + ".onnx")), a.out)
