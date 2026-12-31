@@ -60,6 +60,9 @@ TEXT = {
         "wait": "This takes a short while. Please keep this page open.",
         "too_big": "This photo is too large. Please use a photo under 20 MB.",
         "failed": "Something went wrong and the photo was not checked. Please try again.",
+        "back": "Back to result",
+        "save": "Download report",
+        "privacy_browser": "Your photo is checked inside your own browser. It is not uploaded or saved.",
         "date": "Date",
     },
     "kn": {
@@ -115,6 +118,9 @@ TEXT = {
         "wait": "ಇದಕ್ಕೆ ಸ್ವಲ್ಪ ಸಮಯ ಬೇಕಾಗುತ್ತದೆ. ದಯವಿಟ್ಟು ಈ ಪುಟವನ್ನು ಮುಚ್ಚಬೇಡಿ.",
         "too_big": "ಈ ಫೋಟೋ ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ. ದಯವಿಟ್ಟು 20 MB ಗಿಂತ ಚಿಕ್ಕ ಫೋಟೋ ಬಳಸಿ.",
         "failed": "ಏನೋ ತಪ್ಪಾಗಿದೆ, ಫೋಟೋ ಪರಿಶೀಲನೆ ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "back": "ಫಲಿತಾಂಶಕ್ಕೆ ಹಿಂತಿರುಗಿ",
+        "save": "ವರದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
+        "privacy_browser": "ನಿಮ್ಮ ಫೋಟೋವನ್ನು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲೇ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ. ಅದನ್ನು ಎಲ್ಲಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ, ಉಳಿಸುವುದಿಲ್ಲ.",
         "date": "ದಿನಾಂಕ",
     },
     "hi": {
@@ -170,6 +176,9 @@ TEXT = {
         "wait": "इसमें थोड़ा समय लगता है। कृपया यह पेज खुला रखें।",
         "too_big": "यह फ़ोटो बहुत बड़ी है। कृपया 20 MB से छोटी फ़ोटो का उपयोग करें।",
         "failed": "कुछ गड़बड़ हुई और फ़ोटो की जाँच नहीं हो सकी। कृपया फिर कोशिश करें।",
+        "back": "परिणाम पर वापस जाएँ",
+        "save": "रिपोर्ट डाउनलोड करें",
+        "privacy_browser": "आपकी फ़ोटो की जाँच आपके अपने ब्राउज़र में होती है। उसे कहीं भेजा या सहेजा नहीं जाता।",
         "date": "तारीख़",
     },
 }

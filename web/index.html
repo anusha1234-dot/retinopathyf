@@ -61,7 +61,9 @@ button.eye:hover #pupil{transform:scale(1.06)}
 .warn{border-left:6px solid #b91c1c;padding:4px 0 4px 16px;margin:22px 0;font-weight:500}
 
 .reports{border-top:2px solid var(--mist);padding-block:28px 12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;align-items:start}
-.reports .row{display:flex;flex-wrap:wrap;gap:14px}
+#paper{margin:20px 0;border:2px solid var(--mist);border-radius:8px;overflow-x:auto}
+#reportview{padding-block:16px}
+.row{display:flex;flex-wrap:wrap;gap:14px}
 .second{min-height:64px;padding:12px 26px;border:2px solid var(--teal);border-radius:14px;background:transparent;font-weight:700;color:var(--teal);font-size:1.1rem}
 .second:hover{background:var(--mist)}
 button:disabled{opacity:.55;cursor:wait}
@@ -103,7 +105,7 @@ footer p{margin:0 0 6px}
           <button class="main" id="choose" data-t="choose"></button>
           <p class="quiet" data-t="photo_help"></p>
         </div>
-        <div id="waiting" role="status" hidden><p class="do"><b data-t="working"></b></p><p data-t="wait"></p></div>
+        <div id="waiting" role="status" hidden><p class="do"><b data-t="working"></b></p><p data-t="wait"></p><p class="do" id="progress"></p></div>
       </div>
       <button class="eye" id="eye" aria-labelledby="hint">
         <svg viewBox="0 0 400 400" aria-hidden="true">
@@ -143,13 +145,18 @@ footer p{margin:0 0 6px}
         </div>
       </div>
     </section>
+    <section id="reportview" hidden>
+      <div class="row"><button class="second" id="back" data-t="back"></button><button class="main" id="save" data-t="save" hidden></button></div>
+      <div id="paper"></div>
+    </section>
   </main>
   <footer><p data-t="disclaimer"></p><p data-t="privacy"></p></footer>
 </div>
 <script>
 const TEXT = __TEXT__, LANGUAGES = __LANGUAGES__, COLORS = __COLORS__;
 const $ = id => document.getElementById(id);
-let lang = localStorage.getItem("lang") || "en", file = null, result = null, problem = null, photoUrl = null;
+let lang = "en", file = null, result = null, problem = null, photoUrl = null;
+try { lang = localStorage.getItem("lang") || lang; } catch {}  // blocked in some private windows
 if (!TEXT[lang]) lang = "en";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -171,7 +178,7 @@ function arc(from, to) {
 for (const code in LANGUAGES) {
   const b = document.createElement("button");
   b.textContent = LANGUAGES[code]; b.lang = code; b.dataset.lang = code;
-  b.onclick = () => { lang = code; localStorage.setItem("lang", code); stopSpeaking(); render(); };
+  b.onclick = () => { lang = code; try { localStorage.setItem("lang", code); } catch {} stopSpeaking(); render(); };
   $("langs").append(b);
 }
 for (const value of ["right", "left", "unknown"]) {
@@ -223,7 +230,8 @@ $("listen").onclick = () => {
   speechSynthesis.speak(say); $("listen").textContent = t.stop;
 };
 
-async function send(path, extra = {}) {
+// backend:start (the browser-only demo swaps this block for web/demo/backend.js)
+async function send(path, file, extra = {}) {
   const form = new FormData();
   form.append("photo", file);
   for (const k in extra) form.append(k, extra[k]);
@@ -232,6 +240,16 @@ async function send(path, extra = {}) {
   if (!response.ok) throw (await response.json().catch(() => ({}))).error || "failed";
   return response;
 }
+const backend = {
+  check: async file => (await send("/api/check", file)).json(),
+  async report(kind, file, options) {
+    const response = await send("/api/report/" + kind, file, options), link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([await response.text()], {type: "text/html"}));
+    link.download = kind === "me" ? "eye-check-report.html" : "eye-check-doctor-report.html";
+    link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+};
+// backend:end
 function busy(on) {
   $("eye").classList.toggle("busy", on); $("scan").setAttribute("opacity", on ? 1 : 0);
   $("eye").disabled = on; $("intro").hidden = on; $("waiting").hidden = !on;
@@ -241,7 +259,7 @@ async function check(chosen) {
   file = chosen; problem = null; render(); busy(true);
   try {
     if (file.size > 20 * 1024 * 1024) throw "too_big";
-    result = await (await send("/api/check")).json();
+    result = await backend.check(file);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     $("photo").src = photoUrl = URL.createObjectURL(file);
   } catch (error) { problem = typeof error === "string" ? error : "failed"; }
@@ -260,11 +278,7 @@ $("size").onclick = () => { const big = document.documentElement.classList.toggl
 document.querySelectorAll("[data-kind]").forEach(button => button.onclick = async () => {
   problem = null; render(); button.disabled = true;
   try {
-    const response = await send("/api/report/" + button.dataset.kind, {name: $("name").value, eye: document.querySelector("[name=eye]:checked").value, lang});
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([await response.text()], {type: "text/html"}));
-    link.download = button.dataset.kind === "me" ? "eye-check-report.html" : "eye-check-doctor-report.html";
-    link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    await backend.report(button.dataset.kind, file, {name: $("name").value, eye: document.querySelector("[name=eye]:checked").value, lang});
   } catch (error) { problem = typeof error === "string" ? error : "failed"; render(); }
   button.disabled = false;
 });
