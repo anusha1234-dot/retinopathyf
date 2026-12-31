@@ -61,6 +61,8 @@ demos; such results are marked `leaky_init` / `_LEAKY` automatically.
 
 ## Start the App
 
+- **Website, nothing to install:** <https://anusha1234-dot.github.io/retinopathyf/>, once GitHub Pages is on
+  (repository Settings, Pages, branch `main`, folder `/docs`). It runs one compressed model inside the visitor's browser.
 - **Windows:** double-click `run_app.bat`. It installs what is needed the first time, then opens the app.
 - **Mac / Linux:** `pip install -r requirements-app.txt`, then `python patient_app.py`.
 

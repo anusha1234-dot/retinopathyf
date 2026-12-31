@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diabetes Eye Check</title>
+<meta name="claude:search" content="Student demo that grades a retinal (fundus) photo for diabetic retinopathy, stage 0 to 4, inside the browser. Add an eye photo and read a simple result in English, Kannada or Hindi, with a plain report and one in medical language. Off-white page with a large teal eye to tap. Not a medical device.">
+<style>
+@font-face{font-family:Anek;src:url(fonts/anek-latin.woff2) format("woff2");font-weight:100 800;font-display:swap;unicode-range:U+0000-024F,U+2000-206F}
+@font-face{font-family:Anek;src:url(fonts/anek-kannada.woff2) format("woff2");font-weight:100 800;font-display:swap;unicode-range:U+0C80-0CFF,U+200C-200D}
+@font-face{font-family:Anek;src:url(fonts/anek-devanagari.woff2) format("woff2");font-weight:100 800;font-display:swap;unicode-range:U+0900-097F,U+A8E0-A8FF,U+200C-200D}
+:root{--paper:#fbfaf5;--teal:#0b6e86;--deep:#0c3a47;--mist:#dceef1;--soft:#48636b;--stage:var(--teal)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{font-size:20px}
+html.big{font-size:25px}
+body{color-scheme:light;margin:0;background:var(--paper);color:var(--deep);font:400 1rem/1.5 Anek,"Nirmala UI","Noto Sans Kannada","Noto Sans Devanagari",sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:4px solid #e0a100;outline-offset:3px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-block:18px}
+.brand{font-weight:700;font-size:1.15rem}
+.tools{display:flex;flex-wrap:wrap;gap:10px}
+.langs{display:flex;border:2px solid var(--teal);border-radius:12px;overflow:hidden}
+.langs button,.size{min-height:52px;padding:6px 18px;background:transparent;border:0;font-weight:600}
+.langs button+button{border-left:2px solid var(--teal)}
+.langs button[aria-pressed=true]{background:var(--teal);color:#fff}
+.size{border:2px solid var(--teal);border-radius:12px}
+.size[aria-pressed=true]{background:var(--mist)}
+
+.stagearea{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,460px);gap:32px 64px;align-items:center;padding-block:28px 40px}
+h1{font-size:clamp(2rem,4.6vw,3.1rem);line-height:1.18;font-weight:700;margin:0 0 24px;text-wrap:balance}
+.how{list-style:none;counter-reset:n;margin:0 0 28px;padding:0;display:grid;gap:14px}
+.how li{counter-increment:n;display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:center;font-size:1.1rem}
+.how li::before{content:counter(n);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--mist);font-weight:700;color:var(--teal)}
+.main{min-height:64px;padding:12px 32px;border:0;border-radius:14px;background:var(--teal);color:#fff;font-size:1.2rem;font-weight:700}
+.main:hover{background:#095a6e}
+.quiet{color:var(--soft)}
+
+/* The eye: the upload target first, then a frame for the photo whose rim shows the stage */
+.eye{position:relative;display:block;width:100%;aspect-ratio:1;border:0;padding:0;background:none;border-radius:50%}
+.eye svg{position:absolute;inset:0;width:100%;height:100%}
+.eye img{position:absolute;inset:11%;width:78%;height:78%;border-radius:50%;object-fit:cover;background:#000}
+.eye .hint{position:absolute;inset:33%;display:grid;place-items:center;text-align:center;color:#fff;font-weight:600;font-size:1.02rem;line-height:1.25}
+.eye.over #iris{transform:scale(1.04)}
+#iris,#pupil{transform-origin:200px 200px;transition:transform .3s}
+button.eye:hover #pupil{transform:scale(1.06)}
+.busy #scan{animation:turn 1.4s linear infinite;transform-origin:200px 200px}
+@keyframes turn{to{transform:rotate(360deg)}}
+
+.found{font-size:clamp(1.5rem,3.4vw,2.1rem);line-height:1.3;font-weight:700;margin:4px 0 20px;color:var(--stage)}
+.found:focus{outline:none} /* focused by script for screen readers only */
+.label{font-weight:600;margin:0}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;list-style:none;margin:0 0 24px;padding:0}
+.scale li{padding:10px 4px;border-radius:8px;background:var(--mist);text-align:center;font-size:.86rem;line-height:1.25}
+.scale b{display:block;font-size:1.15rem}
+.scale li[aria-current]{background:var(--stage);color:#fff;font-weight:700}
+.do{font-size:1.25rem;line-height:1.45;margin:0 0 14px}
+.do b{display:block}
+.warn{border-left:6px solid #b91c1c;padding:4px 0 4px 16px;margin:22px 0;font-weight:500}
+
+.reports{border-top:2px solid var(--mist);padding-block:28px 12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;align-items:start}
+#paper{margin:20px 0;border:2px solid var(--mist);border-radius:8px;overflow-x:auto}
+#reportview{padding-block:16px}
+.row{display:flex;flex-wrap:wrap;gap:14px}
+.second{min-height:64px;padding:12px 26px;border:2px solid var(--teal);border-radius:14px;background:transparent;font-weight:700;color:var(--teal);font-size:1.1rem}
+.second:hover{background:var(--mist)}
+button:disabled{opacity:.55;cursor:wait}
+label,legend{font-weight:600;display:block;padding:0;margin-bottom:6px}
+input[type=text]{width:100%;min-height:56px;padding:8px 16px;border:2px solid #7ba9b5;border-radius:10px;background:#fff}
+fieldset{border:0;margin:18px 0 0;padding:0}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick label{margin:0;font-weight:500;border:2px solid #7ba9b5;border-radius:10px;padding:10px 18px;min-height:52px;display:flex;align-items:center;cursor:pointer}
+.pick input{position:absolute;opacity:0}
+.pick label:has(:checked){background:var(--mist);border-color:var(--teal);font-weight:700}
+.pick label:has(:focus-visible){outline:4px solid #e0a100;outline-offset:3px}
+.problem{background:#fdecea;color:#7f1d1d;border-radius:12px;padding:16px 20px;font-weight:600;margin:0 0 20px}
+footer{padding-block:20px 48px;color:var(--soft);max-width:75ch}
+footer p{margin:0 0 6px}
+@media(max-width:820px){.stagearea,.reports{grid-template-columns:minmax(0,1fr);gap:28px}.stagearea .eye{max-width:380px;margin-inline:auto}.main,.second{width:100%}}
+@media(max-width:560px){.wrap{padding:0 18px}.tools,.langs,.size{width:100%}.langs button{flex:1;padding-inline:4px}
+.scale{grid-template-columns:1fr;gap:4px}.scale li{display:flex;gap:16px;align-items:center;text-align:left;padding:8px 16px;font-size:1rem}.scale b{width:1.2em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.busy #scan{animation-duration:6s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand" data-t="title"></div>
+    <div class="tools">
+      <div class="langs" id="langs" role="group" aria-label="Language / ಭಾಷೆ / भाषा"></div>
+      <button class="size" id="size" aria-pressed="false" data-t="bigger"></button>
+    </div>
+  </header>
+
+  <main>
+    <input type="file" id="file" accept="image/jpeg,image/png" hidden>
+    <section class="stagearea" id="start">
+      <div>
+        <h1 data-t="headline"></h1>
+        <p class="problem" id="problem" role="alert" hidden></p>
+        <div id="intro">
+          <ol class="how"><li data-t="step1"></li><li data-t="step2"></li><li data-t="step3"></li></ol>
+          <button class="main" id="choose" data-t="choose"></button>
+          <p class="quiet" data-t="photo_help"></p>
+        </div>
+        <div id="waiting" role="status" hidden><p class="do"><b data-t="working"></b></p><p data-t="wait"></p><p class="do" id="progress"></p></div>
+      </div>
+      <button class="eye" id="eye" aria-labelledby="hint">
+        <svg viewBox="0 0 400 400" aria-hidden="true">
+          <circle cx="200" cy="200" r="196" fill="#dceef1"/>
+          <g id="iris"><circle cx="200" cy="200" r="168" fill="#0b6e86"/><g id="fibres"></g><circle cx="200" cy="200" r="168" fill="none" stroke="#0c3a47" stroke-width="7"/></g>
+          <circle id="pupil" cx="200" cy="200" r="88" fill="#0c3a47"/>
+          <path id="scan" d="M200 14a186 186 0 0 1 186 186" fill="none" stroke="#0b6e86" stroke-width="12" stroke-linecap="round" opacity="0"/>
+        </svg>
+        <span class="hint" id="hint" data-t="drop"></span>
+      </button>
+    </section>
+
+    <section id="result" aria-live="polite" hidden>
+      <div class="stagearea">
+        <div>
+          <p class="label" id="stageline"></p>
+          <h1 class="found" id="found" tabindex="-1"></h1>
+          <ol class="scale" id="scale"></ol>
+          <p class="do"><b data-t="todo"></b><span id="advice"></span></p>
+          <p id="sureness"></p>
+          <button class="second" id="listen" hidden></button>
+          <p class="warn" data-t="emergency"></p>
+        </div>
+        <div class="eye"><svg viewBox="0 0 400 400" aria-hidden="true" id="rim"></svg><img id="photo" alt=""></div>
+      </div>
+      <div class="reports">
+        <div>
+          <label for="name" data-t="name"></label>
+          <input type="text" id="name" maxlength="80" autocomplete="name">
+          <fieldset><legend data-t="eye"></legend><div class="pick" id="eyes"></div></fieldset>
+        </div>
+        <div>
+          <p class="problem" id="problem2" role="alert" hidden></p>
+          <div class="row"><button class="main" data-kind="me" data-t="for_me"></button><button class="second" data-kind="doctor" data-t="for_doctor"></button></div>
+          <p class="quiet" data-t="doctor_note"></p>
+          <button class="second" id="again" data-t="again"></button>
+        </div>
+      </div>
+    </section>
+    <section id="reportview" hidden>
+      <div class="row"><button class="second" id="back" data-t="back"></button><button class="main" id="save" data-t="save" hidden></button></div>
+      <div id="paper"></div>
+    </section>
+  </main>
+  <footer><p data-t="disclaimer"></p><p data-t="privacy"></p></footer>
+</div>
+<script>
+const TEXT = {"en": {"title": "Diabetes Eye Check", "photo_help": "Use the photo taken by an eye camera at a clinic. A normal phone photo of the eye will not work.", "name": "Name (optional, printed on the report)", "working": "Checking the photo...", "result": "Result", "stage": "Stage {n} of 4", "todo": "What to do", "stages": ["No signs", "Early", "Moderate", "Severe", "Very severe"], "found": ["No signs of diabetic eye disease were found in this photo.", "Very early signs of diabetic eye disease were found.", "Moderate signs of diabetic eye disease were found. Some small blood vessels in the eye are damaged.", "Severe signs of diabetic eye disease were found. Many small blood vessels in the eye are damaged.", "Very severe signs of diabetic eye disease were found. Your eyesight may be in danger."], "advice": ["Keep your blood sugar under control. Have your eyes checked every year.", "Keep your blood sugar under control. See an eye doctor within 6 months.", "See an eye doctor within 1 month.", "See an eye doctor within 1 week.", "See an eye doctor right away, today or tomorrow."], "unclear_found": "The result is not clear. There may be some signs of diabetic eye disease.", "unclear_advice": "See an eye doctor within 1 month to be sure.", "unsure": "The computer is not sure about the exact stage. An eye doctor should check it.", "emergency": "If you suddenly see less, or see flashes or many dark spots, go to a hospital at once, whatever this result says.", "disclaimer": "This is a computer check, not a doctor's opinion. It can be wrong. Only an eye doctor can confirm the result.", "print": "Print or save as PDF", "not_eye": "This does not look like a photo of the back of the eye. Please use a photo from an eye camera.", "bad_file": "This photo could not be opened. Please try another photo.", "not_ready": "The eye check is not available right now. Please try again later.", "privacy": "Your photo is checked inside your own browser. It is not uploaded or saved.", "headline": "Check your eyes for diabetes damage", "step1": "Get an eye photo from a clinic with an eye camera.", "step2": "Add the photo here.", "step3": "Read your result and show it to a doctor.", "choose": "Add eye photo", "drop": "Tap here or drop the photo", "again": "Check another photo", "eye": "Which eye?", "eyes": {"right": "Right eye", "left": "Left eye", "unknown": "Not sure"}, "sure": "The computer is fairly sure of this result, but it can still be wrong.", "for_me": "Report for me", "for_doctor": "Report for my doctor", "doctor_note": "The doctor's report is in medical language.", "listen": "Listen", "stop": "Stop", "bigger": "Bigger text", "details": "Name and eye for the report", "wait": "This takes a short while. Please keep this page open.", "too_big": "This photo is too large. Please use a photo under 20 MB.", "failed": "Something went wrong and the photo was not checked. Please try again.", "back": "Back to result", "save": "Download report", "privacy_browser": "Your photo is checked inside your own browser. It is not uploaded or saved.", "date": "Date"}, "kn": {"title": "ಮಧುಮೇಹ ಕಣ್ಣಿನ ತಪಾಸಣೆ", "photo_help": "ಆಸ್ಪತ್ರೆಯಲ್ಲಿ ಕಣ್ಣಿನ ಕ್ಯಾಮೆರಾದಿಂದ ತೆಗೆದ ಫೋಟೋ ಬಳಸಿ. ಮೊಬೈಲ್‌ನಲ್ಲಿ ತೆಗೆದ ಸಾಮಾನ್ಯ ಕಣ್ಣಿನ ಫೋಟೋ ಕೆಲಸ ಮಾಡುವುದಿಲ್ಲ.", "name": "ಹೆಸರು (ಕಡ್ಡಾಯವಲ್ಲ, ವರದಿಯಲ್ಲಿ ಮುದ್ರಿಸಲಾಗುತ್ತದೆ)", "working": "ಫೋಟೋ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...", "result": "ಫಲಿತಾಂಶ", "stage": "ಹಂತ {n} / 4", "todo": "ಏನು ಮಾಡಬೇಕು", "stages": ["ಲಕ್ಷಣ ಇಲ್ಲ", "ಆರಂಭಿಕ", "ಮಧ್ಯಮ", "ತೀವ್ರ", "ಅತಿ ತೀವ್ರ"], "found": ["ಈ ಫೋಟೋದಲ್ಲಿ ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ಲಕ್ಷಣಗಳು ಕಂಡುಬಂದಿಲ್ಲ.", "ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ಆರಂಭಿಕ ಲಕ್ಷಣಗಳು ಕಂಡುಬಂದಿವೆ.", "ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ಮಧ್ಯಮ ಲಕ್ಷಣಗಳು ಕಂಡುಬಂದಿವೆ. ಕಣ್ಣಿನ ಕೆಲವು ಸಣ್ಣ ರಕ್ತನಾಳಗಳಿಗೆ ಹಾನಿಯಾಗಿದೆ.", "ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ತೀವ್ರ ಲಕ್ಷಣಗಳು ಕಂಡುಬಂದಿವೆ. ಕಣ್ಣಿನ ಹಲವು ಸಣ್ಣ ರಕ್ತನಾಳಗಳಿಗೆ ಹಾನಿಯಾಗಿದೆ.", "ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ಅತಿ ತೀವ್ರ ಲಕ್ಷಣಗಳು ಕಂಡುಬಂದಿವೆ. ನಿಮ್ಮ ದೃಷ್ಟಿಗೆ ಅಪಾಯ ಇರಬಹುದು."], "advice": ["ರಕ್ತದ ಸಕ್ಕರೆಯನ್ನು ನಿಯಂತ್ರಣದಲ್ಲಿಡಿ. ಪ್ರತಿ ವರ್ಷ ಕಣ್ಣಿನ ತಪಾಸಣೆ ಮಾಡಿಸಿ.", "ರಕ್ತದ ಸಕ್ಕರೆಯನ್ನು ನಿಯಂತ್ರಣದಲ್ಲಿಡಿ. 6 ತಿಂಗಳೊಳಗೆ ಕಣ್ಣಿನ ವೈದ್ಯರನ್ನು ಭೇಟಿ ಮಾಡಿ.", "1 ತಿಂಗಳೊಳಗೆ ಕಣ್ಣಿನ ವೈದ್ಯರನ್ನು ಭೇಟಿ ಮಾಡಿ.", "1 ವಾರದೊಳಗೆ ಕಣ್ಣಿನ ವೈದ್ಯರನ್ನು ಭೇಟಿ ಮಾಡಿ.", "ತಕ್ಷಣ, ಇಂದು ಅಥವಾ ನಾಳೆಯೇ ಕಣ್ಣಿನ ವೈದ್ಯರನ್ನು ಭೇಟಿ ಮಾಡಿ."], "unclear_found": "ಫಲಿತಾಂಶ ಸ್ಪಷ್ಟವಾಗಿಲ್ಲ. ಮಧುಮೇಹದ ಕಣ್ಣಿನ ಕಾಯಿಲೆಯ ಕೆಲವು ಲಕ್ಷಣಗಳು ಇರಬಹುದು.", "unclear_advice": "ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಲು 1 ತಿಂಗಳೊಳಗೆ ಕಣ್ಣಿನ ವೈದ್ಯರನ್ನು ಭೇಟಿ ಮಾಡಿ.", "unsure": "ನಿಖರವಾದ ಹಂತದ ಬಗ್ಗೆ ಕಂಪ್ಯೂಟರ್‌ಗೆ ಖಚಿತವಿಲ್ಲ. ಕಣ್ಣಿನ ವೈದ್ಯರು ಪರೀಕ್ಷಿಸಬೇಕು.", "emergency": "ಇದ್ದಕ್ಕಿದ್ದಂತೆ ದೃಷ್ಟಿ ಕಡಿಮೆಯಾದರೆ, ಅಥವಾ ಮಿಂಚು ಅಥವಾ ಅನೇಕ ಕಪ್ಪು ಚುಕ್ಕೆಗಳು ಕಂಡರೆ, ಈ ಫಲಿತಾಂಶ ಏನೇ ಇದ್ದರೂ ತಕ್ಷಣ ಆಸ್ಪತ್ರೆಗೆ ಹೋಗಿ.", "disclaimer": "ಇದು ಕಂಪ್ಯೂಟರ್ ತಪಾಸಣೆ, ವೈದ್ಯರ ಅಭಿಪ್ರಾಯವಲ್ಲ. ಇದು ತಪ್ಪಾಗಿರಬಹುದು. ಕಣ್ಣಿನ ವೈದ್ಯರು ಮಾತ್ರ ಫಲಿತಾಂಶವನ್ನು ಖಚಿತಪಡಿಸಬಹುದು.", "print": "ಮುದ್ರಿಸಿ ಅಥವಾ PDF ಆಗಿ ಉಳಿಸಿ", "not_eye": "ಇದು ಕಣ್ಣಿನ ಹಿಂಭಾಗದ ಫೋಟೋದಂತೆ ಕಾಣುತ್ತಿಲ್ಲ. ದಯವಿಟ್ಟು ಕಣ್ಣಿನ ಕ್ಯಾಮೆರಾದಿಂದ ತೆಗೆದ ಫೋಟೋ ಬಳಸಿ.", "bad_file": "ಈ ಫೋಟೋವನ್ನು ತೆರೆಯಲು ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಬೇರೆ ಫೋಟೋ ಪ್ರಯತ್ನಿಸಿ.", "not_ready": "ಕಣ್ಣಿನ ತಪಾಸಣೆ ಈಗ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ನಂತರ ಪ್ರಯತ್ನಿಸಿ.", "privacy": "ನಿಮ್ಮ ಫೋಟೋವನ್ನು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲೇ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ. ಅದನ್ನು ಎಲ್ಲಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ, ಉಳಿಸುವುದಿಲ್ಲ.", "headline": "ಮಧುಮೇಹದಿಂದ ಕಣ್ಣಿಗೆ ಹಾನಿಯಾಗಿದೆಯೇ ಎಂದು ಪರೀಕ್ಷಿಸಿ", "step1": "ಕಣ್ಣಿನ ಕ್ಯಾಮೆರಾ ಇರುವ ಆಸ್ಪತ್ರೆಯಿಂದ ಕಣ್ಣಿನ ಫೋಟೋ ಪಡೆಯಿರಿ.", "step2": "ಆ ಫೋಟೋವನ್ನು ಇಲ್ಲಿ ಸೇರಿಸಿ.", "step3": "ಫಲಿತಾಂಶವನ್ನು ಓದಿ, ವೈದ್ಯರಿಗೆ ತೋರಿಸಿ.", "choose": "ಕಣ್ಣಿನ ಫೋಟೋ ಸೇರಿಸಿ", "drop": "ಇಲ್ಲಿ ಒತ್ತಿ ಅಥವಾ ಫೋಟೋವನ್ನು ಎಳೆದು ತನ್ನಿ", "again": "ಬೇರೆ ಫೋಟೋ ಪರೀಕ್ಷಿಸಿ", "eye": "ಯಾವ ಕಣ್ಣು?", "eyes": {"right": "ಬಲ ಕಣ್ಣು", "left": "ಎಡ ಕಣ್ಣು", "unknown": "ಗೊತ್ತಿಲ್ಲ"}, "sure": "ಕಂಪ್ಯೂಟರ್‌ಗೆ ಈ ಫಲಿತಾಂಶದ ಬಗ್ಗೆ ಸಾಕಷ್ಟು ಖಚಿತವಿದೆ, ಆದರೂ ಇದು ತಪ್ಪಾಗಿರಬಹುದು.", "for_me": "ನನಗಾಗಿ ವರದಿ", "for_doctor": "ನನ್ನ ವೈದ್ಯರಿಗಾಗಿ ವರದಿ", "doctor_note": "ವೈದ್ಯರ ವರದಿ ವೈದ್ಯಕೀಯ ಭಾಷೆಯಲ್ಲಿ, ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿದೆ.", "listen": "ಕೇಳಿ", "stop": "ನಿಲ್ಲಿಸಿ", "bigger": "ದೊಡ್ಡ ಅಕ್ಷರ", "details": "ವರದಿಗಾಗಿ ಹೆಸರು ಮತ್ತು ಕಣ್ಣು", "wait": "ಇದಕ್ಕೆ ಸ್ವಲ್ಪ ಸಮಯ ಬೇಕಾಗುತ್ತದೆ. ದಯವಿಟ್ಟು ಈ ಪುಟವನ್ನು ಮುಚ್ಚಬೇಡಿ.", "too_big": "ಈ ಫೋಟೋ ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ. ದಯವಿಟ್ಟು 20 MB ಗಿಂತ ಚಿಕ್ಕ ಫೋಟೋ ಬಳಸಿ.", "failed": "ಏನೋ ತಪ್ಪಾಗಿದೆ, ಫೋಟೋ ಪರಿಶೀಲನೆ ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", "back": "ಫಲಿತಾಂಶಕ್ಕೆ ಹಿಂತಿರುಗಿ", "save": "ವರದಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ", "privacy_browser": "ನಿಮ್ಮ ಫೋಟೋವನ್ನು ನಿಮ್ಮ ಬ್ರೌಸರ್‌ನಲ್ಲೇ ಪರಿಶೀಲಿಸಲಾಗುತ್ತದೆ. ಅದನ್ನು ಎಲ್ಲಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ, ಉಳಿಸುವುದಿಲ್ಲ.", "date": "ದಿನಾಂಕ"}, "hi": {"title": "मधुमेह आँख जाँच", "photo_help": "अस्पताल में आँख के कैमरे से ली गई फ़ोटो का उपयोग करें। मोबाइल से ली गई आँख की सामान्य फ़ोटो काम नहीं करेगी।", "name": "नाम (ज़रूरी नहीं, रिपोर्ट पर छपेगा)", "working": "फ़ोटो की जाँच हो रही है...", "result": "परिणाम", "stage": "चरण {n} / 4", "todo": "क्या करें", "stages": ["कोई लक्षण नहीं", "शुरुआती", "मध्यम", "गंभीर", "बहुत गंभीर"], "found": ["इस फ़ोटो में मधुमेह से होने वाली आँख की बीमारी के लक्षण नहीं मिले।", "मधुमेह से होने वाली आँख की बीमारी के शुरुआती लक्षण मिले हैं।", "मधुमेह से होने वाली आँख की बीमारी के मध्यम लक्षण मिले हैं। आँख की कुछ छोटी रक्त नलियों को नुकसान हुआ है।", "मधुमेह से होने वाली आँख की बीमारी के गंभीर लक्षण मिले हैं। आँख की कई छोटी रक्त नलियों को नुकसान हुआ है।", "मधुमेह से होने वाली आँख की बीमारी के बहुत गंभीर लक्षण मिले हैं। आपकी नज़र को ख़तरा हो सकता है।"], "advice": ["ब्लड शुगर को नियंत्रण में रखें। हर साल आँखों की जाँच कराएँ।", "ब्लड शुगर को नियंत्रण में रखें। 6 महीने के अंदर आँख के डॉक्टर को दिखाएँ।", "1 महीने के अंदर आँख के डॉक्टर को दिखाएँ।", "1 हफ़्ते के अंदर आँख के डॉक्टर को दिखाएँ।", "तुरंत, आज या कल ही आँख के डॉक्टर को दिखाएँ।"], "unclear_found": "परिणाम साफ़ नहीं है। मधुमेह से होने वाली आँख की बीमारी के कुछ लक्षण हो सकते हैं।", "unclear_advice": "पक्का करने के लिए 1 महीने के अंदर आँख के डॉक्टर को दिखाएँ।", "unsure": "कंप्यूटर को सही चरण के बारे में पक्का नहीं है। आँख के डॉक्टर से जाँच कराएँ।", "emergency": "अगर अचानक कम दिखने लगे, या चमक या बहुत से काले धब्बे दिखें, तो यह परिणाम कुछ भी हो, तुरंत अस्पताल जाएँ।", "disclaimer": "यह कंप्यूटर की जाँच है, डॉक्टर की राय नहीं। यह ग़लत हो सकती है। केवल आँख का डॉक्टर ही परिणाम की पुष्टि कर सकता है।", "print": "प्रिंट करें या PDF सहेजें", "not_eye": "यह आँख के पिछले हिस्से की फ़ोटो नहीं लगती। कृपया आँख के कैमरे से ली गई फ़ोटो का उपयोग करें।", "bad_file": "यह फ़ोटो नहीं खुल सकी। कृपया दूसरी फ़ोटो आज़माएँ।", "not_ready": "आँख की जाँच अभी उपलब्ध नहीं है। कृपया बाद में कोशिश करें।", "privacy": "आपकी फ़ोटो की जाँच आपके अपने ब्राउज़र में होती है। उसे कहीं भेजा या सहेजा नहीं जाता।", "headline": "जाँचें कि मधुमेह से आँखों को नुकसान तो नहीं हुआ", "step1": "आँख के कैमरे वाले अस्पताल से आँख की फ़ोटो लें।", "step2": "वह फ़ोटो यहाँ जोड़ें।", "step3": "अपना परिणाम पढ़ें और डॉक्टर को दिखाएँ।", "choose": "आँख की फ़ोटो जोड़ें", "drop": "यहाँ दबाएँ या फ़ोटो खींचकर लाएँ", "again": "दूसरी फ़ोटो जाँचें", "eye": "कौन सी आँख?", "eyes": {"right": "दाईं आँख", "left": "बाईं आँख", "unknown": "पता नहीं"}, "sure": "कंप्यूटर को इस परिणाम पर काफ़ी भरोसा है, फिर भी यह ग़लत हो सकता है।", "for_me": "मेरे लिए रिपोर्ट", "for_doctor": "मेरे डॉक्टर के लिए रिपोर्ट", "doctor_note": "डॉक्टर की रिपोर्ट मेडिकल भाषा में, अंग्रेज़ी में है।", "listen": "सुनें", "stop": "रोकें", "bigger": "बड़े अक्षर", "details": "रिपोर्ट के लिए नाम और आँख", "wait": "इसमें थोड़ा समय लगता है। कृपया यह पेज खुला रखें।", "too_big": "यह फ़ोटो बहुत बड़ी है। कृपया 20 MB से छोटी फ़ोटो का उपयोग करें।", "failed": "कुछ गड़बड़ हुई और फ़ोटो की जाँच नहीं हो सकी। कृपया फिर कोशिश करें।", "back": "परिणाम पर वापस जाएँ", "save": "रिपोर्ट डाउनलोड करें", "privacy_browser": "आपकी फ़ोटो की जाँच आपके अपने ब्राउज़र में होती है। उसे कहीं भेजा या सहेजा नहीं जाता।", "date": "तारीख़"}}, LANGUAGES = {"en": "English", "kn": "ಕನ್ನಡ", "hi": "हिन्दी"}, COLORS = ["#15803d", "#a16207", "#c2410c", "#b91c1c", "#7e1d3f"];
+const $ = id => document.getElementById(id);
+let lang = "en", file = null, result = null, problem = null, photoUrl = null;
+try { lang = localStorage.getItem("lang") || lang; } catch {}  // blocked in some private windows
+if (!TEXT[lang]) lang = "en";
+
+const NS = "http://www.w3.org/2000/svg";
+function svg(parent, tag, attrs) {
+  const node = document.createElementNS(NS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  parent.append(node);
+}
+for (let i = 0; i < 72; i++) {
+  const a = i * 5 * Math.PI / 180, inner = 96, outer = 138 + (i * 37 % 24);
+  svg($("fibres"), "line", {x1: 200 + inner * Math.cos(a), y1: 200 + inner * Math.sin(a), x2: 200 + outer * Math.cos(a),
+    y2: 200 + outer * Math.sin(a), stroke: i % 3 ? "#3c93a8" : "#8cc5d1", "stroke-width": 3, "stroke-linecap": "round"});
+}
+function arc(from, to) {
+  const p = d => [200 + 184 * Math.sin(d * Math.PI / 180), 200 - 184 * Math.cos(d * Math.PI / 180)].map(n => n.toFixed(1));
+  return `M${p(from)}A184 184 0 0 1 ${p(to)}`;
+}
+
+for (const code in LANGUAGES) {
+  const b = document.createElement("button");
+  b.textContent = LANGUAGES[code]; b.lang = code; b.dataset.lang = code;
+  b.onclick = () => { lang = code; try { localStorage.setItem("lang", code); } catch {} stopSpeaking(); render(); };
+  $("langs").append(b);
+}
+for (const value of ["right", "left", "unknown"]) {
+  const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("span");
+  i.type = "radio"; i.name = "eye"; i.value = value; i.checked = value === "unknown";
+  l.append(i, s); $("eyes").append(l);
+}
+
+function render() {
+  const t = TEXT[lang];
+  document.documentElement.lang = lang;
+  document.title = t.title;
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t[e.dataset.t]);
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  document.querySelectorAll("#eyes label").forEach(l => l.lastChild.textContent = t.eyes[l.firstChild.value]);
+  const where = result ? $("problem2") : $("problem");
+  $("problem").hidden = $("problem2").hidden = true;
+  if (problem) { where.textContent = t[problem] || t.failed; where.hidden = false; }
+  $("start").hidden = !!result; $("result").hidden = !result;
+  if (!result) return;
+  document.documentElement.style.setProperty("--stage", result.color);
+  $("stageline").textContent = t.stage.replace("{n}", result.stage);
+  $("found").textContent = result.unclear ? t.unclear_found : t.found[result.stage];
+  $("advice").textContent = result.unclear ? t.unclear_advice : t.advice[result.stage];
+  $("sureness").textContent = result.unsure || result.unclear ? t.unsure : t.sure;
+  $("scale").replaceChildren(...t.stages.map((name, i) => {
+    const li = document.createElement("li"), b = document.createElement("b");
+    b.textContent = i; li.append(b, name);
+    if (i === result.stage) li.setAttribute("aria-current", "step");
+    return li;
+  }));
+  $("rim").replaceChildren();
+  for (let i = 0; i < 5; i++) {
+    const on = i === result.stage;
+    svg($("rim"), "path", {d: arc(-144 + i * 58, -144 + i * 58 + 54), fill: "none", stroke: on ? result.color : "#dceef1", "stroke-width": on ? 26 : 16});
+  }
+  $("listen").hidden = !voice(); $("listen").textContent = t.listen;
+}
+
+// Read aloud, only where the device really has a voice for the language
+const voice = () => window.speechSynthesis && speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
+function stopSpeaking() { if (window.speechSynthesis) speechSynthesis.cancel(); }
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = render;
+$("listen").onclick = () => {
+  if (speechSynthesis.speaking) { stopSpeaking(); $("listen").textContent = TEXT[lang].listen; return; }
+  const t = TEXT[lang], say = new SpeechSynthesisUtterance([$("found").textContent, t.todo, $("advice").textContent, $("sureness").textContent, t.emergency].join(". "));
+  say.voice = voice(); say.lang = say.voice.lang; say.rate = .85;
+  say.onend = () => $("listen").textContent = TEXT[lang].listen;
+  speechSynthesis.speak(say); $("listen").textContent = t.stop;
+};
+
+// Browser-only replacement for the Python server: same two calls, answered by worker.js.
+const worker = new Worker("worker.js");
+let waiting = null, last = null, loaded = 0, broken = false;
+worker.onmessage = ({data}) => {
+  if (data.progress !== undefined) { loaded = data.progress; $("progress").textContent = loaded < 100 ? loaded + "%" : ""; return; }
+  if (data.fatal) { broken = true; console.error(data.fatal); if (waiting) waiting[1]("not_ready"); waiting = null; return; }
+  if (data.error) { if (data.error === "failed") console.error(data.detail); waiting?.[1](data.error); } else waiting?.[0](data.result);
+  waiting = null;
+};
+worker.onerror = () => { broken = true; waiting?.[1]("not_ready"); waiting = null; };
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt() + ";");
+const NAMES = ["No DR", "Mild NPDR", "Moderate NPDR", "Severe NPDR", "Proliferative DR"];
+const percent = p => p > .95 ? "&gt;95%" : p < .01 ? "&lt;1%" : Math.round(p * 100) + "%";  // never 100%
+function rate([k, n]) {
+  if (!n) return "no cases";
+  const z = 1.96, p = k / n, mid = (p + z * z / (2 * n)) / (1 + z * z / n), half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n);
+  const f = x => Math.round(100 * Math.min(1, Math.max(0, x))) + "%";
+  return `${k}/${n} (${f(p)}; 95% CI ${f(mid - half)}–${f(mid + half)})`;
+}
+const rows = list => "<table>" + list.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("") + "</table>";
+
+async function smallPhoto(file) {
+  const bitmap = await createImageBitmap(file), scale = 480 / Math.max(bitmap.width, bitmap.height), c = document.createElement("canvas");
+  c.width = bitmap.width * scale; c.height = bitmap.height * scale;
+  c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
+  return `<img src="${c.toDataURL("image/jpeg", .88)}" alt="">`;
+}
+const STYLE = `.report{font:16px/1.55 Anek,"Noto Sans","Nirmala UI",system-ui,sans-serif;color:#0c3a47;background:#fff;max-width:780px;margin:0 auto;padding:24px}
+.report *{box-sizing:border-box}.report h1{font-size:24px;line-height:1.25;margin:0 0 4px}.report h2{font-size:19px;margin:18px 0 4px}.report p{margin:6px 0}
+.report table{border-collapse:collapse;width:100%}.report td,.report th{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid #d5e3e5}.report tr.on{font-weight:700;background:#dceef1}
+.report .bar{height:12px;background:#0b6e86;border-radius:3px}.report td:last-child{min-width:90px}.report .note{color:#48636b;font-size:14px}
+.report header{display:flex;gap:20px;align-items:center;margin-bottom:10px}.report header img{width:130px;border-radius:50%}
+.report section{border-top:4px solid var(--c);padding:2px 0 10px;break-inside:avoid}.report .found{font-size:19px;font-weight:700;color:var(--c);line-height:1.4}
+.report ol{display:flex;flex-wrap:wrap;gap:4px;list-style:none;padding:0;margin:10px 0}.report ol li{flex:1 1 80px;text-align:center;font-size:13px;line-height:1.35;padding:6px 2px;background:#e4eef0;border-radius:4px}
+.report li.on{background:var(--c);color:#fff;font-weight:700}@media print{*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}`;
+
+function patientReport(r, photo, o, now) {
+  const order = [o.lang, ...Object.keys(TEXT).filter(l => l !== o.lang)], first = TEXT[o.lang];
+  return `<header>${photo}<div>${o.name.trim() ? `<b>${esc(o.name.trim())}</b><br>` : ""}${o.eye !== "unknown" ? esc(first.eyes[o.eye]) + "<br>" : ""}${esc(first.date)}: ${now}</div></header>` +
+    order.map(l => { const t = TEXT[l]; return `<section lang="${l}"><h2>${esc(t.title)}</h2><p class="found">${esc(r.unclear ? t.unclear_found : t.found[r.stage])}</p>
+<ol>${t.stages.map((s, i) => `<li class="${i === r.stage ? "on" : ""}">${i}<br>${esc(s)}</li>`).join("")}</ol>
+<p><b>${esc(t.todo)}:</b> ${esc(r.unclear ? t.unclear_advice : t.advice[r.stage])}</p><p>${esc(r.unsure || r.unclear ? t.unsure : t.sure)}</p><p>${esc(t.emergency)}</p><p class="note">${esc(t.disclaimer)}</p></section>`; }).join("");
+}
+function doctorReport(r, photo, o, now) {
+  const p = r.probs, second = p.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0])[1][1], test = r.card.test, g = test.per_grade[r.stage];
+  const certainty = r.unsure ? "Low. Treat the grade as indeterminate." : p[r.stage] - p[second] < .2 ? "Moderate. The two leading grades are close." : "Higher than average for this model, but not diagnostic.";
+  return `<h1>Diabetic retinopathy: automated screening report</h1><p>Investigational software output. Not a diagnosis. Requires review by an ophthalmologist.</p>` +
+    rows([["Patient", esc(o.name.trim()) || "Not stated"], ["Laterality", {right: "OD (reported by user)", left: "OS (reported by user)", unknown: "Not stated"}[o.eye]], ["Date", now], ["Image", `Colour fundus photograph, ${r.width} × ${r.height} px`]]) +
+    "<h2>Model output</h2>" + rows([["Predicted grade (ICDR)", `${r.stage} – ${NAMES[r.stage]}`], ["Leading differential", `${second} – ${NAMES[second]} (${percent(p[second])})`], ["Model certainty", certainty],
+      ["P(referable DR, grade ≥ 2)", percent(r.referable)], ["P(severe NPDR or PDR, grade ≥ 3)", percent(p[3] + p[4])], ["Branch agreement", `CNN branch alone: ${r.cnn}. ResNet-50 branch alone: ${r.resnet}.`]]) +
+    "<h2>Probability by ICDR grade</h2><table>" + NAMES.map((n, i) => `<tr class="${i === r.stage ? "on" : ""}"><td>${i}</td><td>${n}</td><td>${percent(p[i])}</td><td><div class="bar" style="width:${Math.max(1, p[i] * 100)}%"></div></td></tr>`).join("") + "</table>" +
+    `<h2>Photograph</h2>${photo.replace("<img", '<img style="width:260px;max-width:100%"')}<p class="note">The model does not identify microaneurysms, haemorrhages, exudates, IRMA, venous beading or neovascularisation. Attention heatmaps are available only in the installed version of this software.</p>
+<h2>Measured performance</h2><p>Measured on ${test.n} held-out photographs (${esc(r.card.dataset)}) never used for training or tuning. Counts are photographs; several come from the same patient, so true uncertainty is somewhat wider than the intervals shown.</p>` +
+    rows([[`When the model reports grade ${r.stage}, it is correct in`, rate(g.ppv)], [`Sensitivity for grade ${r.stage}`, rate(g.sensitivity)], [`Specificity for grade ${r.stage}`, rate(g.specificity)],
+      ["Sensitivity for referable DR (app referral rule)", rate(test.refer_sensitivity)], ["Specificity for referable DR (app referral rule)", rate(test.refer_specificity)], ["Exact five-grade accuracy", rate(test.correct)], ["Quadratic weighted kappa", test.qwk.toFixed(3)]]) +
+    `<h2>Limitations</h2><ul><li>Diabetic macular oedema was not assessed. Other pathology (glaucoma, AMD, vascular occlusion, media opacity) was not assessed.</li><li>Image quality and gradability were not formally assessed.</li><li>A single 2D photograph cannot exclude peripheral lesions.</li><li>Previous laser photocoagulation or treatment is not recognised and may change the output.</li><li>Trained on photographs from Chinese screening programmes. Not validated in Indian patients or on other cameras.</li><li>No regulatory clearance and no prospective clinical validation.</li></ul>
+<h2>Suggested correlation</h2><p>Dilated fundus examination; OCT if macular oedema is suspected; HbA1c, blood pressure, lipid and renal status, at the clinician's discretion.</p>`;
+}
+
+let saver = null;
+if (window.claude?.use) window.claude.use("downloads").then(d => { saver = d; $("save").hidden = !d; }).catch(() => {});
+else {  // an ordinary website, such as GitHub Pages
+  saver = {save: async ({filename, data}) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([data], {type: "text/html"})); link.download = filename; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }};
+  $("save").hidden = false;
+}
+const backend = {
+  check: file => new Promise((yes, no) => { if (broken) return no("not_ready"); waiting = [r => { last = r; r.color = r.unclear ? COLORS[2] : COLORS[r.stage]; yes(r); }, no]; worker.postMessage(file); }),
+  async report(kind, file, options) {
+    const d = new Date(), two = n => String(n).padStart(2, "0"), now = `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+    const body = (kind === "me" ? patientReport : doctorReport)(last, await smallPhoto(file), options, now);
+    const html = `<style>${STYLE}</style><div class="report" style="--c:${last.color}">${body}</div>`;
+    const root = $("paper").shadowRoot || $("paper").attachShadow({mode: "open"});
+    root.innerHTML = html;  // everything typed by a person went through esc()
+    $("result").hidden = true; $("reportview").hidden = false; scrollTo(0, 0);
+    $("save").onclick = () => saver.save({filename: kind === "me" ? "eye-check-report.html" : "eye-check-doctor-report.html",
+      data: `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${kind === "me" ? esc(TEXT[options.lang].title) : "DR screening report"}</title></head><body>${html}</body></html>`}).catch(() => {});
+  }
+};
+$("back").onclick = () => { $("reportview").hidden = true; $("result").hidden = false; };
+
+// Sample photos, for people who only want to see how it works
+const SAMPLES = {en: "No photo? Try a sample", kn: "ಫೋಟೋ ಇಲ್ಲವೇ? ಮಾದರಿ ಫೋಟೋ ಬಳಸಿ ನೋಡಿ", hi: "फ़ोटो नहीं है? नमूना फ़ोटो आज़माएँ"};
+for (const l in SAMPLES) TEXT[l].samples = SAMPLES[l];
+const samples = document.createElement("div");
+samples.innerHTML = '<p class="label" data-t="samples"></p><div class="row" style="margin-top:10px"></div>';
+for (let i = 0; i < 5; i++) {
+  const b = document.createElement("button"), url = `samples/doctor_grade_${i}.jpg`;
+  b.setAttribute("aria-label", "Sample " + (i + 1));
+  b.style.cssText = `width:72px;height:72px;border-radius:50%;border:3px solid var(--teal);background:#000 url(${url}) center/cover`;
+  b.onclick = async () => check(new File([await (await fetch(url)).blob()], "sample.jpg", {type: "image/jpeg"}));
+  samples.lastChild.append(b);
+}
+$("intro").append(samples);
+const credit = document.createElement("p");
+credit.textContent = "Sample photos: DeepDRiD (Liu et al., Patterns, 2022), CC BY-SA 4.0";
+document.querySelector("footer").append(credit);
+const DEMO = {en: "This is a student demo, not an approved medical device.", kn: "ಇದು ವಿದ್ಯಾರ್ಥಿಗಳ ಪ್ರಾಯೋಗಿಕ ಯೋಜನೆ. ಅನುಮೋದಿತ ವೈದ್ಯಕೀಯ ಸಾಧನವಲ್ಲ.", hi: "यह छात्रों का डेमो है, स्वीकृत चिकित्सा उपकरण नहीं।"};
+for (const l in DEMO) TEXT[l].demo = DEMO[l];
+const demo = document.createElement("p");
+demo.dataset.t = "demo"; demo.style.cssText = "font-weight:700;color:var(--deep)";
+document.querySelector("footer").prepend(demo);
+function busy(on) {
+  $("eye").classList.toggle("busy", on); $("scan").setAttribute("opacity", on ? 1 : 0);
+  $("eye").disabled = on; $("intro").hidden = on; $("waiting").hidden = !on;
+}
+async function check(chosen) {
+  if (!chosen) return;
+  file = chosen; problem = null; render(); busy(true);
+  try {
+    if (file.size > 20 * 1024 * 1024) throw "too_big";
+    result = await backend.check(file);
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    $("photo").src = photoUrl = URL.createObjectURL(file);
+  } catch (error) { problem = typeof error === "string" ? error : "failed"; }
+  busy(false); render();
+  if (result) { scrollTo(0, 0); $("found").focus({preventScroll: true}); }
+}
+$("choose").onclick = $("eye").onclick = () => $("file").click();
+$("file").onchange = e => { check(e.target.files[0]); e.target.value = ""; };
+$("eye").ondragover = e => { e.preventDefault(); $("eye").classList.add("over"); };
+$("eye").ondragleave = () => $("eye").classList.remove("over");
+$("eye").ondrop = e => { e.preventDefault(); $("eye").classList.remove("over"); check(e.dataTransfer.files[0]); };
+document.ondragover = document.ondrop = e => e.preventDefault();
+$("again").onclick = () => { stopSpeaking(); result = problem = file = null; $("name").value = ""; document.querySelector("[name=eye][value=unknown]").checked = true; render(); scrollTo(0, 0); };
+$("size").onclick = () => { const big = document.documentElement.classList.toggle("big"); $("size").setAttribute("aria-pressed", big); };
+
+document.querySelectorAll("[data-kind]").forEach(button => button.onclick = async () => {
+  problem = null; render(); button.disabled = true;
+  try {
+    await backend.report(button.dataset.kind, file, {name: $("name").value, eye: document.querySelector("[name=eye]:checked").value, lang});
+  } catch (error) { problem = typeof error === "string" ? error : "failed"; render(); }
+  button.disabled = false;
+});
+render();
+</script>
+</body>
+</html>

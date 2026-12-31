@@ -1,0 +1,204 @@
+{
+ "members": [
+  "model.bin"
+ ],
+ "dataset": "DeepDRiD, official evaluation set",
+ "settings": {
+  "temperature": 0.7,
+  "refer_probability": 0.37,
+  "min_confidence": 0.6
+ },
+ "validation": {
+  "n": 400,
+  "correct": [
+   262,
+   400
+  ],
+  "within_one_grade": [
+   356,
+   400
+  ],
+  "qwk": 0.7821,
+  "refer_sensitivity": [
+   162,
+   180
+  ],
+  "refer_specificity": [
+   190,
+   220
+  ],
+  "referable_told_no_signs": [
+   16,
+   180
+  ],
+  "per_grade": [
+   {
+    "sensitivity": [
+     146,
+     174
+    ],
+    "specificity": [
+     176,
+     226
+    ],
+    "ppv": [
+     146,
+     196
+    ]
+   },
+   {
+    "sensitivity": [
+     8,
+     46
+    ],
+    "specificity": [
+     339,
+     354
+    ],
+    "ppv": [
+     8,
+     23
+    ]
+   },
+   {
+    "sensitivity": [
+     40,
+     92
+    ],
+    "specificity": [
+     284,
+     308
+    ],
+    "ppv": [
+     40,
+     64
+    ]
+   },
+   {
+    "sensitivity": [
+     62,
+     68
+    ],
+    "specificity": [
+     289,
+     332
+    ],
+    "ppv": [
+     62,
+     105
+    ]
+   },
+   {
+    "sensitivity": [
+     6,
+     20
+    ],
+    "specificity": [
+     374,
+     380
+    ],
+    "ppv": [
+     6,
+     12
+    ]
+   }
+  ]
+ },
+ "test": {
+  "n": 400,
+  "correct": [
+   293,
+   400
+  ],
+  "within_one_grade": [
+   370,
+   400
+  ],
+  "qwk": 0.828,
+  "refer_sensitivity": [
+   150,
+   164
+  ],
+  "refer_specificity": [
+   202,
+   236
+  ],
+  "referable_told_no_signs": [
+   10,
+   164
+  ],
+  "per_grade": [
+   {
+    "sensitivity": [
+     181,
+     200
+    ],
+    "specificity": [
+     165,
+     200
+    ],
+    "ppv": [
+     181,
+     216
+    ]
+   },
+   {
+    "sensitivity": [
+     4,
+     36
+    ],
+    "specificity": [
+     356,
+     364
+    ],
+    "ppv": [
+     4,
+     12
+    ]
+   },
+   {
+    "sensitivity": [
+     40,
+     72
+    ],
+    "specificity": [
+     303,
+     328
+    ],
+    "ppv": [
+     40,
+     65
+    ]
+   },
+   {
+    "sensitivity": [
+     63,
+     72
+    ],
+    "specificity": [
+     294,
+     328
+    ],
+    "ppv": [
+     63,
+     97
+    ]
+   },
+   {
+    "sensitivity": [
+     5,
+     20
+    ],
+    "specificity": [
+     375,
+     380
+    ],
+    "ppv": [
+     5,
+     10
+    ]
+   }
+  ]
+ },
+ "download_bytes": 42200722
+}

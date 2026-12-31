@@ -58,7 +58,15 @@ function doctorReport(r, photo, o, now) {
 }
 
 let saver = null;
-window.claude?.use?.("downloads").then(d => { saver = d; $("save").hidden = !d; }).catch(() => {});
+if (window.claude?.use) window.claude.use("downloads").then(d => { saver = d; $("save").hidden = !d; }).catch(() => {});
+else {  // an ordinary website, such as GitHub Pages
+  saver = {save: async ({filename, data}) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([data], {type: "text/html"})); link.download = filename; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }};
+  $("save").hidden = false;
+}
 const backend = {
   check: file => new Promise((yes, no) => { if (broken) return no("not_ready"); waiting = [r => { last = r; r.color = r.unclear ? COLORS[2] : COLORS[r.stage]; yes(r); }, no]; worker.postMessage(file); }),
   async report(kind, file, options) {

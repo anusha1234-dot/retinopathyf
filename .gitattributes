@@ -1,1 +1,4 @@
 *.bat -text
+
+docs/*.wasm binary
+docs/*.bin binary
