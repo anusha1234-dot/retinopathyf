@@ -52,7 +52,7 @@ def evaluate_hybrid(model_path, csv_path, img_dir, save_dir, use_tta=False, tag=
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, info = load_checkpoint(model_path, device)
     leaky = bool(info.get("leaky_init"))
-    cnn_views, resnet_views, y_true = load_views(pd.read_csv(csv_path), img_dir)
+    cnn_views, resnet_views, y_true = load_views(pd.read_csv(csv_path), img_dir, info.get("resnet_size", 224))
     pred = predict_views(model, cnn_views, resnet_views, use_tta=use_tta)
 
     # Raw probabilities, so significance tests and ensembles need no re-run

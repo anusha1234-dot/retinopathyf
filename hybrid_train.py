@@ -100,7 +100,7 @@ def train(args):
         if args.limit:
             df = df.sample(n=min(args.limit, len(df)), random_state=args.seed)
         print(f"Loading {len(df)} {name} images...")
-        splits[name] = load_views(df, args.img_dir)
+        splits[name] = load_views(df, args.img_dir, args.resnet_size)
     loaders = {
         name: DataLoader(
             HybridDataset(*data, augment=name == "train"),
@@ -171,7 +171,8 @@ def train(args):
             if va[2] > best_qwk:
                 best_qwk, stale = va[2], 0
                 save_checkpoint(model, args.out, val_qwk=va[2], val_accuracy=va[1],
-                                leaky_init=bool(args.resnet_ckpt), focus=args.focus, seed=args.seed)
+                                leaky_init=bool(args.resnet_ckpt), focus=args.focus, seed=args.seed,
+                                resnet_size=args.resnet_size)
                 if monitor:
                     monitor.log("best checkpoint saved", val_qwk=round(va[2], 4))
             else:
@@ -199,6 +200,7 @@ def parse_args(argv=None):
     p.add_argument("--imagenet_file", help="Local ImageNet ResNet-50 weights, instead of downloading them")
     p.add_argument("--focus", choices=["hybrid", "resnet", "cnn"], default="hybrid",
                    help="resnet/cnn: train that branch alone, for a fair ablation")
+    p.add_argument("--resnet_size", type=int, default=224, help="ResNet input size; larger sees smaller lesions")
     p.add_argument("--resnet_init", choices=["imagenet", "random"], default="imagenet")
     p.add_argument("--out", default=os.path.join("saved_model", "hybrid.pt"))
     p.add_argument("--stage1_epochs", type=int, default=4)

@@ -50,8 +50,13 @@ streamlit run app.py                      # the hybrid appears in the sidebar on
 
 The hybrid is significantly better than the CNN alone (QWK +0.162, 95% CI 0.079 to 0.247). Its lead over ResNet-50
 alone is **not** significant (+0.014, 95% CI -0.011 to 0.042). Full numbers: `saved_model/deepdrid_comparison.json`.
-The hybrid has not been trained on APTOS yet, and it does poorly on the five APTOS photos in `samples/`.
-The three trained hybrids are in `saved_model/hybrid_1.pt` to `hybrid_3.pt`, so the user app runs right after cloning.
+The hybrid has not been trained on APTOS yet, and it does poorly on the five APTOS photos in `samples/` (the 448 model gets none of them exactly right).
+
+**Higher resolution.** One more hybrid sees 448x448 photos instead of 224x224 (`--resnet_size 448`, seed 42). On the same
+400 test photos it scores 74.0% accuracy and QWK 0.859, against 71.8% and 0.844 for the three 224 models averaged together.
+It was chosen on validation photos. The gain is **not** statistically significant (QWK +0.015, 95% CI -0.016 to 0.046),
+and it is a single seed. The user app and the website use this model (`saved_model/hybrid_448.pt`); the three models
+behind the table above are in `saved_model/runs_224/`.
 
 **Do not report scores from `--resnet_ckpt resnet50_dr_final.pth`.** The RetinaAI ResNet was trained
 on a different random split, so it has already seen images from our test set. The option exists for

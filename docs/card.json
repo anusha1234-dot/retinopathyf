@@ -2,104 +2,105 @@
  "members": [
   "model.bin"
  ],
+ "resnet_size": 448,
  "dataset": "DeepDRiD, official evaluation set",
  "settings": {
-  "temperature": 0.7,
-  "refer_probability": 0.37,
-  "min_confidence": 0.6
+  "temperature": 0.45,
+  "refer_probability": 0.38,
+  "min_confidence": 0.55
  },
  "validation": {
   "n": 400,
   "correct": [
-   262,
+   269,
    400
   ],
   "within_one_grade": [
-   356,
+   368,
    400
   ],
-  "qwk": 0.7821,
+  "qwk": 0.8243,
   "refer_sensitivity": [
-   162,
+   163,
    180
   ],
   "refer_specificity": [
-   190,
+   193,
    220
   ],
   "referable_told_no_signs": [
-   16,
+   5,
    180
   ],
   "per_grade": [
    {
     "sensitivity": [
-     146,
+     137,
      174
     ],
     "specificity": [
-     176,
+     201,
      226
     ],
     "ppv": [
-     146,
-     196
+     137,
+     162
     ]
    },
    {
     "sensitivity": [
-     8,
+     20,
      46
     ],
     "specificity": [
-     339,
+     319,
      354
     ],
     "ppv": [
-     8,
-     23
+     20,
+     55
     ]
    },
    {
     "sensitivity": [
-     40,
+     50,
      92
     ],
     "specificity": [
-     284,
+     273,
      308
     ],
     "ppv": [
-     40,
-     64
+     50,
+     85
     ]
    },
    {
     "sensitivity": [
-     62,
+     55,
      68
     ],
     "specificity": [
-     289,
+     305,
      332
     ],
     "ppv": [
-     62,
-     105
+     55,
+     82
     ]
    },
    {
     "sensitivity": [
-     6,
+     7,
      20
     ],
     "specificity": [
-     374,
+     371,
      380
     ],
     "ppv": [
-     6,
-     12
+     7,
+     16
     ]
    }
   ]
@@ -107,95 +108,95 @@
  "test": {
   "n": 400,
   "correct": [
-   293,
+   299,
    400
   ],
   "within_one_grade": [
-   370,
+   384,
    400
   ],
-  "qwk": 0.828,
+  "qwk": 0.8637,
   "refer_sensitivity": [
-   150,
+   151,
    164
   ],
   "refer_specificity": [
-   202,
+   219,
    236
   ],
   "referable_told_no_signs": [
-   10,
+   7,
    164
   ],
   "per_grade": [
    {
     "sensitivity": [
-     181,
+     164,
      200
     ],
     "specificity": [
-     165,
+     182,
      200
     ],
     "ppv": [
-     181,
-     216
+     164,
+     182
     ]
    },
    {
     "sensitivity": [
-     4,
+     17,
      36
     ],
     "specificity": [
-     356,
+     326,
      364
     ],
     "ppv": [
-     4,
-     12
+     17,
+     55
     ]
    },
    {
     "sensitivity": [
-     40,
+     48,
      72
     ],
     "specificity": [
-     303,
+     310,
      328
     ],
     "ppv": [
-     40,
-     65
+     48,
+     66
     ]
    },
    {
     "sensitivity": [
-     63,
+     61,
      72
     ],
     "specificity": [
-     294,
+     307,
      328
     ],
     "ppv": [
-     63,
-     97
+     61,
+     82
     ]
    },
    {
     "sensitivity": [
-     5,
+     9,
      20
     ],
     "specificity": [
-     375,
+     374,
      380
     ],
     "ppv": [
-     5,
-     10
+     9,
+     15
     ]
    }
   ]
