@@ -59,6 +59,13 @@ demos; such results are marked `leaky_init` / `_LEAKY` automatically.
 
 ---
 
+## Start the App
+
+- **Windows:** double-click `run_app.bat`. It installs what is needed the first time, then opens the app.
+- **Mac / Linux:** `pip install -r requirements-app.txt`, then `python patient_app.py`.
+
+The app opens at <http://localhost:8501>. That address works only on the computer where the app is running.
+
 ## Three Screens, Three Audiences
 
 | Who | Start it with | What they see |

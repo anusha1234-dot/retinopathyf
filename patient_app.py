@@ -12,7 +12,11 @@ import contextlib
 import hashlib
 import json
 import os
+import socket
+import sys
+import threading
 import time
+import webbrowser
 from collections import OrderedDict
 from io import BytesIO
 
@@ -175,9 +179,27 @@ def create_app(model=None, telemetry_endpoint=None):
     return app
 
 
+def open_when_ready(url, host, port):
+    """Tell the user where the app is, and open it in their browser once it answers."""
+    for _ in range(120):
+        with contextlib.suppress(OSError), socket.create_connection((host, port), timeout=1):
+            print(f"\nThe app is ready: {url}\nKeep this window open. Press Ctrl+C to stop.\n", flush=True)
+            if not os.getenv("NO_BROWSER"):
+                webbrowser.open(url)
+            return
+        time.sleep(0.5)
+
+
 if __name__ == "__main__":
     import uvicorn
 
     # 127.0.0.1 = this computer only. Behind a real server add HTTPS before using another address.
-    uvicorn.run(create_app(telemetry_endpoint=os.getenv("DR_TELEMETRY")),
-                host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8501")), log_level="warning")
+    host, port = os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8501"))
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            sys.exit(f"Port {port} is already in use. Is the app already running at http://localhost:{port}? "
+                     "If not, close the other program and try again.")
+    print("Loading the eye model. This can take a minute the first time...", flush=True)
+    app = create_app(telemetry_endpoint=os.getenv("DR_TELEMETRY"))
+    threading.Thread(target=open_when_ready, args=(f"http://localhost:{port}", "127.0.0.1", port), daemon=True).start()
+    uvicorn.run(app, host=host, port=port, log_level="warning")
