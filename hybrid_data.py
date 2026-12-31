@@ -13,15 +13,17 @@ from torch.utils.data import Dataset
 from preprocess import IMG_SIZE, apply_clahe
 
 
-def make_views(img_rgb):
-    """One RGB photo -> (custom-CNN view, ResNet view), both 224x224 uint8."""
+def make_views(img_rgb, resnet_size=IMG_SIZE):
+    """One RGB photo -> (custom-CNN view 224x224, ResNet view resnet_size x resnet_size), uint8."""
+    # WHY a larger ResNet view? Microaneurysms, the first sign of DR, are a few pixels wide in the
+    # original photo and vanish completely at 224x224.
     cnn_view = apply_clahe(img_rgb)  # crop + resize + CLAHE, exactly as in train.py
     # PIL bilinear is what torchvision's Resize used in the Colab notebook and RetinaAI backend
-    resnet_view = np.array(Image.fromarray(img_rgb).resize((IMG_SIZE, IMG_SIZE), Image.BILINEAR))
+    resnet_view = np.array(Image.fromarray(img_rgb).resize((resnet_size, resnet_size), Image.BILINEAR))
     return cnn_view, resnet_view
 
 
-def load_views(df, img_dir):
+def load_views(df, img_dir, resnet_size=IMG_SIZE):
     """Load every image in a split. Fails loudly if any are missing (silent skips skew metrics)."""
     if "image_path" in df:  # e.g. splits written by prepare_deepdrid.py
         paths = list(df["image_path"])
@@ -35,7 +37,7 @@ def load_views(df, img_dir):
         bgr = cv2.imread(path)
         if bgr is None:
             raise ValueError(f"Could not read image: {path}")
-        return make_views(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+        return make_views(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), resnet_size)
 
     with ThreadPoolExecutor() as pool:
         views = list(pool.map(load, paths))
