@@ -90,3 +90,8 @@ $("intro").append(samples);
 const credit = document.createElement("p");
 credit.textContent = "Sample photos: DeepDRiD (Liu et al., Patterns, 2022), CC BY-SA 4.0";
 document.querySelector("footer").append(credit);
+const DEMO = {en: "This is a student demo, not an approved medical device.", kn: "ಇದು ವಿದ್ಯಾರ್ಥಿಗಳ ಪ್ರಾಯೋಗಿಕ ಯೋಜನೆ. ಅನುಮೋದಿತ ವೈದ್ಯಕೀಯ ಸಾಧನವಲ್ಲ.", hi: "यह छात्रों का डेमो है, स्वीकृत चिकित्सा उपकरण नहीं।"};
+for (const l in DEMO) TEXT[l].demo = DEMO[l];
+const demo = document.createElement("p");
+demo.dataset.t = "demo"; demo.style.cssText = "font-weight:700;color:var(--deep)";
+document.querySelector("footer").prepend(demo);
