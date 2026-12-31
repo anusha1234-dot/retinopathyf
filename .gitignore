@@ -9,3 +9,4 @@ saved_model/*.pt
 *.pth
 .pytest_cache/
 .env
+!saved_model/hybrid_[123].pt

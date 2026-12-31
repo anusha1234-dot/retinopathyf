@@ -40,7 +40,18 @@ python hybrid_evaluate.py --tta --tag H1  # test scores, also logged to experime
 streamlit run app.py                      # the hybrid appears in the sidebar once hybrid.pt exists
 ```
 
-**No accuracy is claimed yet**: the hybrid still has to be trained on APTOS.
+**Results** on the 400 DeepDRiD test photos (100 patients), mean of three seeds +/- standard deviation:
+
+| Model | Accuracy | QWK | Balanced accuracy | ROC-AUC |
+|---|---|---|---|---|
+| Hybrid | 71.8% +/- 1.4 | 0.843 +/- 0.015 | 60.3% +/- 6.5 | 0.910 +/- 0.003 |
+| ResNet-50 alone | 71.3% +/- 2.1 | 0.828 +/- 0.012 | 60.1% +/- 4.5 | 0.901 +/- 0.006 |
+| Custom CNN alone | 63.0% +/- 1.3 | 0.671 +/- 0.027 | 41.2% +/- 2.4 | 0.812 +/- 0.014 |
+
+The hybrid is significantly better than the CNN alone (QWK +0.162, 95% CI 0.079 to 0.247). Its lead over ResNet-50
+alone is **not** significant (+0.014, 95% CI -0.011 to 0.042). Full numbers: `saved_model/deepdrid_comparison.json`.
+The hybrid has not been trained on APTOS yet, and it does poorly on the five APTOS photos in `samples/`.
+The three trained hybrids are in `saved_model/hybrid_1.pt` to `hybrid_3.pt`, so the user app runs right after cloning.
 
 **Do not report scores from `--resnet_ckpt resnet50_dr_final.pth`.** The RetinaAI ResNet was trained
 on a different random split, so it has already seen images from our test set. The option exists for
